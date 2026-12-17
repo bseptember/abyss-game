@@ -479,7 +479,10 @@ class AbyssGame {
     document.addEventListener('visibilitychange', () => this.onVisibility());
     window.addEventListener('blur', () => { this.keys.clear(); if (this.screen === 'playing') this.pause(); });
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.screen === 'playing') this.pause(); });
-    canvas.addEventListener('webglcontextrestored', () => this.world.bakeRock());
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.world.bakeRock();
+      if (this.screen === 'paused') this.renderStill();      // the loop draws nothing while paused
+    });
 
     const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
     if (fonts) fonts.load('40px "Abyss Stencil"').then(() => { if (this.screen === 'playing') this.placeMark(); }).catch(() => { /* ok */ });
@@ -599,6 +602,7 @@ class AbyssGame {
     if (this.screen !== 'playing') return;
     this.hitGate = gate;
     this.deathTime = 0;
+    for (const g of this.gates) if (g.passed) g.active = false;   // the camera backs up past them
     this.keys.clear();
     this.dragActive = false;
     this.ui.hideMilestone();
@@ -811,6 +815,10 @@ class AbyssGame {
     // update() may have ended the run
     const f = this.screen === 'title' ? this.titleFrame(dt) : this.screen === 'playing' ? this.playFrame(dt) : this.wreckFrame(dt);
     this.world.update(f);
+    this.draw();
+  };
+
+  private draw() {
     if (this.usePost && this.composer && this.grade) {
       (this.grade.uniforms as any).uTime.value = this.clock;
       (this.grade.uniforms as any).uSqueeze.value = REDUCE_MOTION ? 0 : this.squeeze;
@@ -818,7 +826,7 @@ class AbyssGame {
     } else {
       this.renderer.render(this.world.scene, this.world.camera);
     }
-  };
+  }
 
   private update(dt: number) {
     this.pollKeys(dt);
@@ -1023,7 +1031,7 @@ class AbyssGame {
     f.cameraZ = this.cameraZ; f.shaftZ = this.shaftBase + this.cameraZ;
     f.camX = this.camLeanX * (1 - out * 0.7) + (Math.sin(t * 71) + Math.sin(t * 47)) * 0.34 * sh + Math.sin(this.clock * 0.2) * 0.25 * out;
     f.camY = this.camLeanY * (1 - out * 0.7) + (Math.sin(t * 59) + Math.sin(t * 41)) * 0.34 * sh;
-    f.camBack = v.back + out * (7 + 4 * v.tall);
+    f.camBack = v.back + out * (7 + 12 * v.tall);
     f.camRoll = this.camRoll * (1 - out) + out * 0.05;
     f.fov = v.fov; f.lookX = 0; f.lookY = 0;
     f.shipVisible = false; f.shipLag = 0; f.thrust = 0; f.speed = 2;
@@ -1050,10 +1058,10 @@ class AbyssGame {
     if (this.screen === 'paused') this.renderStill();
   }
 
-  /** Turning the phone while paused: redraw once so the picture behind the menu still fits. */
+  /** Redraw once while paused: the phone was turned, or the 3D context came back empty. */
   private renderStill() {
     this.world.update(this.playFrame(0));
-    this.renderer.render(this.world.scene, this.world.camera);
+    this.draw();
   }
 
   /**

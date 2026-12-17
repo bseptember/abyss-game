@@ -210,7 +210,7 @@ html, body {
   justify-content: center;
   border: 2px solid var(--line);
   border-radius: 2px;
-  background: rgba(3, 6, 8, 0.5);
+  background: rgba(3, 6, 8, 0.74);      /* stays readable on the pale rock deep down */
   color: var(--text);
   cursor: pointer;
   transition: transform 0.12s var(--ease), border-color 0.15s ease;
@@ -226,7 +226,8 @@ html, body {
   z-index: 2;
 }
 
-.playing .fs-btn {
+.playing .fs-btn,
+.paused .fs-btn {
   top: auto;
   bottom: var(--pad-b);
 }
@@ -339,6 +340,9 @@ html, body {
   justify-content: space-between;
   align-items: flex-start;
 }
+
+#score,
+#depth { text-shadow: 0 0 5px rgba(3, 6, 8, 0.85); }
 
 #score {
   font-family: var(--stencil);
@@ -455,7 +459,7 @@ html, body {
 #game-over {
   display: flex;
   flex-direction: column;
-  background: linear-gradient(to bottom, rgba(3, 6, 8, 0.90) 0%, rgba(3, 6, 8, 0.80) 36%, rgba(3, 6, 8, 0.30) 48%, rgba(3, 6, 8, 0.88) 68%, rgba(3, 6, 8, 0.95) 100%);
+  background: linear-gradient(to bottom, rgba(3, 6, 8, 0.92) 0%, rgba(3, 6, 8, 0.88) 41%, rgba(3, 6, 8, 0.22) 52%, rgba(3, 6, 8, 0.50) 60%, rgba(3, 6, 8, 0.92) 72%, rgba(3, 6, 8, 0.95) 100%);
 }
 
 .over-main { text-align: left; }
