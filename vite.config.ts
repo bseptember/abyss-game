@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: '/',
   build: {
-    target: 'esnext',
+    target: 'chrome64',       // smart TVs run a much older Chrome than phones do
     cssCodeSplit: false,
   },
 });
