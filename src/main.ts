@@ -188,6 +188,7 @@ class UI {
   private milestoneTimer = 0;
   private shownScore = -1;
   private shownDepth = -1;
+  private depthAt = 0;
   private shownSpeed = -1;
 
   constructor() {
@@ -217,6 +218,7 @@ class UI {
     setPanelVisible(this.pauseScreen, name === 'paused');
     setPanelVisible(this.gameOver, name === 'over');
     document.body.classList.toggle('playing', name === 'playing' || name === 'dying');
+    document.body.classList.toggle('paused', name === 'paused');
     if (name === 'title') this.focusSoon(this.startBtn);
     if (name === 'paused') this.focusSoon(this.resumeBtn);
     if (name === 'over') this.focusSoon(this.retryBtn);
@@ -319,8 +321,9 @@ class UI {
   }
 
   updateDepth(depth: number) {
-    const d = Math.floor(depth);
-    if (d === this.shownDepth) return;
+    const d = Math.floor(depth), now = performance.now();
+    if (d === this.shownDepth || (depth > 0 && now - this.depthAt < 120)) return;
+    this.depthAt = now;
     this.shownDepth = d;
     this.depthEl.textContent = String(d);
   }
@@ -942,7 +945,7 @@ class AbyssGame {
   /** On a tall phone the camera sits further back and follows the craft, so it never leaves the screen. */
   private framing() {
     const a = innerWidth / Math.max(1, innerHeight), tall = smooth((1.15 - a) / 0.65);
-    return { tall, fov: 78 + 13 * tall, back: 2.2 * tall, follow: 0.16 + 0.30 * tall };
+    return { tall, fov: 78 + 13 * tall, back: 2.2 * tall, follow: 0.16 + 0.50 * tall };
   }
 
   private frame: Frame = {
@@ -951,7 +954,7 @@ class AbyssGame {
     lamp: 1, lampX: 0, lampY: 0, lampZ: 14, gates: [], heat: 1, hitGate: null, title: 1,
   };
 
-  private titleLook(tall: number) { return 6 - 12 * tall; }
+  private titleLook(tall: number) { return 4.2 - 10.2 * tall; }
 
   private titleFrame(dt: number): Frame {
     const f = this.frame, v = this.framing(), t = this.clock, calm = REDUCE_MOTION ? 0 : 1;

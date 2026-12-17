@@ -4,7 +4,23 @@ Running log of premium-feel polish passes. North star: *would a stranger feel th
 
 ---
 
-## Pass 1 — Feel, juice, drama, curve (current)
+## Pass 3 (17 Dec 2026): the shaft
+
+The look was redrawn from scratch. The rules, scoring, speeds, gaps and saved scores were not touched.
+
+- **Idea:** one lamp, one rock shaft, and a light a very long way down. Everything is cold and near-black. Ember orange means "this kills you" and is used for nothing else.
+- **Files:** `src/main.ts` rules, screens, input and loop. `src/world.ts` everything drawn. `src/shaders.ts` the light. `src/audio.ts` the sound. `tools/make-font.py` makes the stencil typeface and the solid title letters (our own drawing).
+- **Why it is fast:** no see-through layers over the whole screen. All bulkheads are one draw call, with the opening cut in the vertex shader. Mist is worked out per vertex. Phones draw straight to the screen; computers add a bloom pass and drop it if frames get slow.
+- **HUD:** change text only when the number changes, keep `contain` on the HUD boxes, and keep the depth count to about 8 updates a second. Page layout cost more than the 3D on the vivo.
+- **Phones get a simple two-tap echo.** The long convolution echo cost about 5 fps on the vivo.
+- **Depth changes the rock:** new mist and stone at 500, 1000, 2000, 3500 and 5000 m (`STRATA` in `world.ts`).
+- **Tall screens:** the camera sits further back and follows the craft, so it can no longer leave the sides of a phone.
+- **Back** (phone, browser, remote): run, then pause, then title, then out.
+- **Test hook:** `vite build --mode probe` puts the game on `window.__abyss` so a script can fly it. A normal build does not.
+
+---
+
+## Pass 1 — Feel, juice, drama, curve
 
 Shipped, ranked by impact against the premium bar:
 

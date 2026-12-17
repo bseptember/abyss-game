@@ -16,11 +16,13 @@ ABYSS is a fast, procedural tunnel-runner built with Three.js and Vite.
 - Mouse / Touch: Aim
 - WASD / Arrow keys: Steer
 - Space / Enter: Start or retry
+- Escape: Pause and resume
+- TV remote: arrows steer and move between buttons, Enter presses, Back goes up one screen
 
 ## Gameplay
 
-- RED barriers are dangerous
-- GREEN opening marks the safe gap
+- The hot, barred side of a bulkhead is closed
+- The open side has a white rim and pale light coming through: fly there
 - Score increases each gate you pass
 - Local top-10 leaderboard is saved in browser storage
 

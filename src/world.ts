@@ -546,7 +546,7 @@ export class World {
       for (let j = 0; j < n; j++) g[j * 3] = 0.78 + at.getY(j) * 0.72;      // lit from above, lost below
       geo.setAttribute('aG', new THREE.BufferAttribute(g, 3));
       // every letter is further from the light than the one before
-      const mesh = new THREE.Mesh(geo, this.steel({ uSteel: { value: new THREE.Vector3(1.02, 1.14, 1.14).multiplyScalar([1, 0.86, 0.70, 0.55, 0.42][i]) }, uKey: { value: new THREE.Vector3(-0.22, 0.46, -0.72) }, uFogMul: { value: 0.6 } }));
+      const mesh = new THREE.Mesh(geo, this.steel({ uSteel: { value: new THREE.Vector3(1.16, 1.28, 1.28).multiplyScalar([1, 0.86, 0.70, 0.55, 0.42][i]) }, uKey: { value: new THREE.Vector3(-0.22, 0.46, -0.72) }, uFogMul: { value: 0.6 } }));
       mesh.frustumCulled = false;
       this.lettersGroup.add(mesh);
       this.letters.push({ mesh, i, w: L.w * k });
@@ -811,7 +811,7 @@ export class World {
     let total = gap * 4;
     for (const l of this.letters) total += l.w;
     // Cap height as a share of half the screen height, limited by the width.
-    const cap = Math.min(portrait ? 0.62 : 0.74, ((portrait ? 1.80 : 1.56) * a) / total);
+    const cap = Math.min(portrait ? 0.62 : 0.68, ((portrait ? 1.80 : 1.56) * a) / total);
     const top = portrait ? 0.52 : 0.47;
     let x = -(total * cap) / 2;
     cam.updateMatrixWorld();

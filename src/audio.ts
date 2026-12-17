@@ -55,7 +55,11 @@ export class AudioEngine {
       const limiter = ctx.createDynamicsCompressor();
       limiter.threshold.value = -10;
       limiter.ratio.value = 6;
-      limiter.connect(ctx.destination);
+      // A compressor lets the first few milliseconds of a crash through, so leave room above it.
+      const room = ctx.createGain();
+      room.gain.value = 0.8;
+      limiter.connect(room);
+      room.connect(ctx.destination);
       this.master = ctx.createGain();
       this.master.gain.value = this.muted ? 0 : LEVEL;
       this.master.connect(limiter);
@@ -67,9 +71,28 @@ export class AudioEngine {
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       this.noise = n;
 
-      // The shaft's echo: a long dark tail, shorter on phones to spare the processor.
-      const secs = this.lite ? 1.1 : 2.6, len = Math.floor(ctx.sampleRate * secs);
-      const ir = ctx.createBuffer(this.lite ? 1 : 2, len, ctx.sampleRate);
+      this.wet = ctx.createGain();
+      if (this.lite) {
+        // Phones: two crossed echoes that darken as they fade. Next to nothing to run.
+        this.wet.gain.value = 0.42;
+        const a = ctx.createDelay(0.5), b = ctx.createDelay(0.5), dark = ctx.createBiquadFilter(), back = ctx.createGain();
+        a.delayTime.value = 0.113;
+        b.delayTime.value = 0.171;
+        dark.type = 'lowpass';
+        dark.frequency.value = 1900;
+        back.gain.value = 0.46;
+        this.wet.connect(a);
+        a.connect(dark);
+        dark.connect(b);
+        b.connect(back);
+        back.connect(a);
+        dark.connect(this.master);
+        b.connect(this.master);
+        return;
+      }
+      // The shaft's echo: a long dark tail.
+      const len = Math.floor(ctx.sampleRate * 2.6);
+      const ir = ctx.createBuffer(2, len, ctx.sampleRate);
       for (let c = 0; c < ir.numberOfChannels; c++) {
         const b = ir.getChannelData(c);
         let lp = 0;
@@ -81,7 +104,6 @@ export class AudioEngine {
       }
       const echo = ctx.createConvolver();
       echo.buffer = ir;
-      this.wet = ctx.createGain();
       this.wet.gain.value = 0.5;
       this.wet.connect(echo);
       echo.connect(this.master);
@@ -222,7 +244,7 @@ export class AudioEngine {
     this.tone('sine', 96, 46, 0.30, t, 0.006, 0.24 * short, 0, 0.1);
     this.tone('sine', f, f, 0.075, t, 0.004, 0.75 * short, pan * 0.6, 0.9);
     this.tone('sine', f * 2.76, f * 2.76, 0.026, t, 0.002, 0.34 * short, pan * 0.6, 0.8);
-    this.tone('sine', f * 5.4, f * 5.4, 0.010, t, 0.002, 0.14, pan * 0.6, 0.6);
+    if (!this.lite) this.tone('sine', f * 5.4, f * 5.4, 0.010, t, 0.002, 0.14, pan * 0.6, 0.6);
   }
 
   /** Close enough to strike sparks. */
