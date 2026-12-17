@@ -13,6 +13,8 @@ The look was redrawn from scratch. The rules, scoring, speeds, gaps and saved sc
 - **Why it is fast:** no see-through layers over the whole screen. All bulkheads are one draw call, with the opening cut in the vertex shader. Mist is worked out per vertex. Phones draw straight to the screen; computers add a bloom pass and drop it if frames get slow.
 - **HUD:** change text only when the number changes, keep `contain` on the HUD boxes, and keep the depth count to about 8 updates a second. Page layout cost more than the 3D on the vivo.
 - **Phones get a simple two-tap echo.** The long convolution echo cost about 5 fps on the vivo.
+- **Lost graphics:** the loop draws nothing while paused, so a restored 3D context must redraw once (`renderStill`) or the pause menu sits on black.
+- **Results on tall phones:** the camera backs up far enough to pass the last gate, so passed gates are switched off when the run ends.
 - **Depth changes the rock:** new mist and stone at 500, 1000, 2000, 3500 and 5000 m (`STRATA` in `world.ts`).
 - **Tall screens:** the camera sits further back and follows the craft, so it can no longer leave the sides of a phone.
 - **Back** (phone, browser, remote): run, then pause, then title, then out.
