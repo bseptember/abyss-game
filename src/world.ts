@@ -726,7 +726,7 @@ export class World {
     const skin = this.skin, t = f.time;
     const z = f.preview ? 5.6 : 12 - f.shipLag * 11, y = f.playerY - f.shipLag * 2.4;
     this.ship.position.set(f.playerX, y, z);
-    this.ship.rotation.set(f.pitch, f.preview ? Math.sin(t * 0.7) * 0.95 : 0, f.bank);
+    this.ship.rotation.set(f.pitch + (skin.tilt || 0), f.preview ? Math.sin(t * 0.7) * 0.95 : 0, f.bank);
     for (const move of this.shipMoves) move(t);
     this.shipMat.uniforms.uGlow.value = 0.85 + f.thrust * 0.35;
     const cold = this.u.uColdCol.value;
