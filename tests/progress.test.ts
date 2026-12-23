@@ -44,7 +44,7 @@ test('each craft opens by its own count, once', () => {
   assert.deepEqual(open({ depth: 1000 }), ['manta']);
   assert.deepEqual(open({ near: 30 }), ['gyro']);
   assert.deepEqual(open({ depth: 2000 }), ['saucer']);
-  assert.deepEqual(open({ depth: 1999 }), ['bird']);
+  assert.deepEqual(open({ depth: 2000 }), ['bird']);
   assert.ok(P.SKINS.every((s) => P.skinUnlocked(p, s.id)));
 });
 

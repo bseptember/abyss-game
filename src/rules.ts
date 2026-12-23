@@ -93,7 +93,7 @@ export interface Path { x: number; y: number; angle: number }
 
 /** The next certainly-open point: near enough the last one to be flown to in time. */
 function nextSafe(path: Path, kind: Kind, speed: number, rand: () => number) {
-  const reach = lerp(7.2, 4.6, speedRatio(speed));
+  const reach = lerp(7.2, 3.4, clamp01(speedRatio(speed) * 1.5));     // less time, shorter step
   const band = (r: number) =>
     kind === RINGS ? r <= 0.8 || (r >= 3.6 && r <= 5.6) :
     kind === IRIS ? r >= 1.0 && r <= 6.0 :
@@ -158,7 +158,7 @@ export function placeGate(g: Gate, path: Path, kind: Kind, p: Placing, rand: () 
     g.c = half;
   } else {
     const width = lerp(4.0, 2.7, h);
-    if (r < 2.2) { g.a = 0; g.b = lerp(3.4, 2.4, h); }
+    if (r < 2.2) { g.a = 0; g.b = lerp(3.4, 2.8, h); }
     else { g.a = r - width / 2; g.b = r + width / 2; }
   }
 }

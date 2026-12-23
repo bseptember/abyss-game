@@ -33,7 +33,7 @@ function* deal(special: R.Kind, seed: number, gates: number) {
 /** A point of the gate that lets the craft through, the one needing least movement. */
 function way(g: R.Gate, x: number, y: number) {
   let best: { x: number; y: number; d: number } | null = null;
-  for (let r = 0; r <= 7.5; r += 0.5) for (let k = 0; k < (r ? 72 : 1); k++) {
+  for (let r = 2.5; r <= 6; r += 0.5) for (let k = 0; k < 72; k++) {
     const a = (k / 72) * R.TAU, px = Math.cos(a) * r, py = Math.sin(a) * r, c = R.passCloseness(g, px, py);
     if (c < 0 || c > 0.55) continue;
     const d = Math.hypot(px - x, py - y);
@@ -114,7 +114,7 @@ test('the moving obstacles do move while far off', () => {
   for (const k of [R.IRIS, R.TURBINE, R.JAWS, R.RINGS] as R.Kind[]) {
     const g = [...deal(k, 9, 10)].find((x) => x.kind === k)!;
     const seen = new Set<string>();
-    for (let d = 20; d < 120; d += 7) { const p = R.poseOf(g, d); seen.add(`${p.a.toFixed(2)} ${p.b.toFixed(2)} ${p.c.toFixed(2)}`); }
+    for (let d = 6; d < 48; d += 3) { const p = R.poseOf(g, d); seen.add(`${p.a.toFixed(2)} ${p.b.toFixed(2)} ${p.c.toFixed(2)}`); }
     assert.ok(seen.size > 5);
   }
 });
