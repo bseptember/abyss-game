@@ -34,6 +34,10 @@
       <div class="start-foot">
         <p class="subtitle">Navigate the void. Survive the descent.</p>
         <button type="button" id="start-btn" class="btn btn-main" aria-label="Start game">Enter the abyss</button>
+        <div class="pick-row">
+          <button type="button" id="levels-btn" class="btn btn-quiet pick-btn">Levels <span id="level-now"></span></button>
+          <button type="button" id="skins-btn" class="btn btn-quiet pick-btn">Skins <span id="skin-now"></span></button>
+        </div>
         <div class="how-to-play">
           <svg class="how-gate" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
             <path class="g-open" d="M49.3 14.7A24.5 24.5 0 0 1 49.3 49.3" />
@@ -51,6 +55,31 @@
           <div id="start-best" class="start-best hidden" aria-hidden="true"></div>
           <a class="hub-link" href="https://imidlalo.co.za/"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M10 2 4 8l6 6" /></svg>iMidlalo</a>
         </div>
+      </div>
+    </div>
+
+    <!-- Choose a level -->
+    <div id="level-screen" class="panel picker hidden" role="dialog" aria-label="Levels" aria-hidden="true">
+      <div class="pick-head">
+        <button type="button" id="level-back" class="icon-btn back-btn" aria-label="Back to the title"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M10 2 4 8l6 6" fill="none" stroke="currentColor" stroke-width="2" /></svg></button>
+        <h2 class="word">Levels</h2>
+      </div>
+      <div class="pick-body">
+        <div id="level-list" class="level-list"></div>
+        <button type="button" id="level-play" class="btn btn-main pick-go">Play</button>
+      </div>
+    </div>
+
+    <!-- Choose a craft -->
+    <div id="skin-screen" class="panel picker hidden" role="dialog" aria-label="Skins" aria-hidden="true">
+      <div class="pick-head">
+        <button type="button" id="skin-back" class="icon-btn back-btn" aria-label="Back to the title"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M10 2 4 8l6 6" fill="none" stroke="currentColor" stroke-width="2" /></svg></button>
+        <h2 class="word">Skins</h2>
+      </div>
+      <div class="pick-body">
+        <div id="skin-list" class="skin-list"></div>
+        <p id="skin-about" aria-live="polite"></p>
+        <button type="button" id="skin-use" class="btn btn-main pick-go">Fly this</button>
       </div>
     </div>
 
@@ -91,9 +120,10 @@
         <div id="final-score">0</div>
         <div id="score-unit">gates</div>
         <div id="run-stats" class="run-stats"></div>
+        <div id="unlocked" class="hidden" aria-hidden="true" role="status"></div>
       </div>
       <div id="leaderboard">
-        <h3>Top 10 on this device</h3>
+        <h3 id="board-title">Top 10 on this device</h3>
         <ol id="leaderboard-list"></ol>
       </div>
       <div class="over-actions">

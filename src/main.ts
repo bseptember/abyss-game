@@ -11,36 +11,27 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { AudioEngine } from './audio';
 import { GradeShader } from './shaders';
-import { World, type Frame, type GateView } from './world';
+import { World, type Frame } from './world';
+import { THEMES } from './themes';
+import * as R from './rules';
+import {
+  BEST_KEY, LEVELS, SKINS, boardKey, levelLock, levelUnlocked, loadProgress, recordRun, saveProgress,
+  skinLock, skinUnlocked, type LevelId, type LevelInfo, type SkinId, type SkinInfo, type Progress,
+} from './progress';
 import './style.css';
 
 // ─── Rules ─────────────────────────────────────────────────
 
-const TAU = Math.PI * 2;
-
-const GATE_POOL = 16;
-const GATE_SPACING = 30;
-const GATE_INITIAL_GAP = Math.PI * 0.9;   // ~162° opening
-const GATE_MIN_GAP = Math.PI * 0.26;      // ~47° opening
-const GATE_GAP_SHRINK = 0.010;
-const GATE_FIRST_Z = 140;                 // first gate distance: gives time to orient
-
-const PLAYER_RADIUS = 0.4;
-const PLAYER_MAX_R = 8.5;
-const PLAYER_SMOOTH = 6;
-const PLAYER_AHEAD = 12;                  // the craft flies this far in front of the run position
-
-const SPEED_INIT = 18;
-const SPEED_MAX = 130;
-const SPEED_ACCEL = 0.7;
+const {
+  CLASSIC, GATE_POOL, GATE_SPACING, GATE_INITIAL_GAP, GATE_MIN_GAP, GATE_GAP_SHRINK, GATE_FIRST_Z,
+  PLAYER_MAX_R, PLAYER_SMOOTH, PLAYER_AHEAD, SPEED_INIT, SPEED_MAX, SPEED_ACCEL, TAU,
+} = R;
 
 const TOUCH_AIM_SENS = 1.35; // relative-drag gain (screen fractions → aim)
 const KEY_AIM_SPEED = 1.8;   // keyboard aim travel per second (screen fractions)
 
 const DEPTH_MILESTONES = [250, 500, 1000, 2000, 3500, 5000, 7500, 10000, 15000, 20000];
 
-const BEST_KEY = 'abyss-best';
-const LB_KEY = 'abyss-leaderboard';
 const LB_MAX = 10;
 
 // ─── Device ────────────────────────────────────────────────
@@ -87,9 +78,9 @@ interface LeaderboardEntry {
   date: string;
 }
 
-function getLeaderboard(): LeaderboardEntry[] {
+function getLeaderboard(level: LevelId): LeaderboardEntry[] {
   try {
-    const raw = localStorage.getItem(LB_KEY);
+    const raw = localStorage.getItem(boardKey(level));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -106,10 +97,10 @@ function getLeaderboard(): LeaderboardEntry[] {
 }
 
 /** Returns entry id when inserted, or null if skipped. */
-function addToLeaderboard(score: number, depth: number): string | null {
+function addToLeaderboard(level: LevelId, score: number, depth: number): string | null {
   if (score <= 0) return null;
 
-  const entries = getLeaderboard();
+  const entries = getLeaderboard(level);
   const entry: LeaderboardEntry = {
     id: `${Date.now()}-${score}-${Math.random().toString(36).slice(2, 8)}`,
     score,
@@ -119,12 +110,12 @@ function addToLeaderboard(score: number, depth: number): string | null {
   entries.push(entry);
   entries.sort((a, b) => b.score - a.score);
   const trimmed = entries.slice(0, LB_MAX);
-  try { localStorage.setItem(LB_KEY, JSON.stringify(trimmed)); } catch { /* ok */ }
+  try { localStorage.setItem(boardKey(level), JSON.stringify(trimmed)); } catch { /* ok */ }
   return trimmed.some((e) => e.id === entry.id) ? entry.id : null;
 }
 
-function renderLeaderboard(listEl: HTMLElement, highlightId: string | null) {
-  const entries = getLeaderboard();
+function renderLeaderboard(listEl: HTMLElement, level: LevelId, highlightId: string | null) {
+  const entries = getLeaderboard(level);
   listEl.textContent = '';
 
   if (entries.length === 0) {
@@ -160,7 +151,18 @@ function renderLeaderboard(listEl: HTMLElement, highlightId: string | null) {
 
 // ─── Screens ───────────────────────────────────────────────
 
-type ScreenName = 'title' | 'playing' | 'paused' | 'dying' | 'over';
+type ScreenName = 'title' | 'levels' | 'skins' | 'playing' | 'paused' | 'dying' | 'over';
+
+const levelName = (id: LevelId) => LEVELS.find((l) => l.id === id)!.name;
+
+/** A small drawing of each level's obstacle: hot is closed, white is the way. */
+const ICONS: Record<LevelId, string> = {
+  shaft: '<circle class="i-ring" cx="24" cy="24" r="19"/><path class="i-hot" d="M24 24 38 11M24 24 38 37M24 24 12 9M24 24 5 24M24 24 12 39"/><path class="i-way" d="M38.3 11.5A19 19 0 0 1 38.3 36.5"/>',
+  caves: '<circle class="i-ring" cx="24" cy="24" r="19"/><circle class="i-hot" cx="28" cy="21" r="10"/><circle class="i-way" cx="28" cy="21" r="7"/><path class="i-hot" d="M18 21C12 18 9 14 9 12M25 31C22 37 18 40 14 40M36 27C40 29 42 33 42 34"/>',
+  brass: '<circle class="i-ring" cx="24" cy="24" r="19"/><path class="i-hot i-fill" d="M24 24 17 6.5 31 6.5ZM24 24 42.7 27.5 35.7 39.6ZM24 24 12.3 39.6 5.3 27.5Z"/><circle class="i-hot" cx="24" cy="24" r="5"/>',
+  glacier: '<circle class="i-ring" cx="24" cy="24" r="19"/><path class="i-hot" d="M7 33 33 7M15 41 41 15M9 22 22 9M26 39 39 26"/><path class="i-way" d="M11 37 37 11"/>',
+  reactor: '<circle class="i-ring" cx="24" cy="24" r="19"/><circle class="i-hot" cx="24" cy="24" r="7"/><circle class="i-way" cx="24" cy="24" r="11"/><circle class="i-hot" cx="24" cy="24" r="15"/>',
+};
 
 class UI {
   private startScreen = $('start-screen');
@@ -182,6 +184,10 @@ class UI {
   private leaderboardList = $('leaderboard-list');
   private flashEl = $('screen-flash');
   private milestoneEl = $('milestone');
+  private levelScreen = $('level-screen');
+  private skinScreen = $('skin-screen');
+  private levelList = $('level-list');
+  private skinList = $('skin-list');
   private tutorialTimer = 0;
   private flashTimer = 0;
   private scorePulseTimer = 0;
@@ -217,9 +223,14 @@ class UI {
     setPanelVisible(this.hud, name === 'playing' || name === 'paused');
     setPanelVisible(this.pauseScreen, name === 'paused');
     setPanelVisible(this.gameOver, name === 'over');
+    setPanelVisible(this.levelScreen, name === 'levels');
+    setPanelVisible(this.skinScreen, name === 'skins');
+    document.body.classList.toggle('picking', name === 'levels' || name === 'skins');
     document.body.classList.toggle('playing', name === 'playing' || name === 'dying');
     document.body.classList.toggle('paused', name === 'paused');
     if (name === 'title') this.focusSoon(this.startBtn);
+    if (name === 'levels') this.focusSoon($('level-play'));
+    if (name === 'skins') this.focusSoon($('skin-use'));
     if (name === 'paused') this.focusSoon(this.resumeBtn);
     if (name === 'over') this.focusSoon(this.retryBtn);
     if (name === 'playing' && document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -241,7 +252,7 @@ class UI {
 
   /** Arrow keys walk between the buttons of the open screen. */
   moveFocus(dx: number, dy: number): boolean {
-    const panel = [this.startScreen, this.pauseScreen, this.gameOver].find((p) => !p.classList.contains('hidden'));
+    const panel = [this.startScreen, this.levelScreen, this.skinScreen, this.pauseScreen, this.gameOver].find((p) => !p.classList.contains('hidden'));
     if (!panel) return false;
     const items = Array.from(panel.querySelectorAll<HTMLElement>('button, a[href]')).filter((e) => e.offsetWidth > 0);
     const now = document.activeElement as HTMLElement | null;
@@ -264,7 +275,80 @@ class UI {
   }
 
   mainAction(name: ScreenName): HTMLElement | null {
-    return name === 'title' ? this.startBtn : name === 'paused' ? this.resumeBtn : name === 'over' ? this.retryBtn : null;
+    return name === 'title' ? this.startBtn : name === 'paused' ? this.resumeBtn : name === 'over' ? this.retryBtn
+      : name === 'levels' ? $('level-play') : name === 'skins' ? $('skin-use') : null;
+  }
+
+  /** The title's two doors say what is chosen now. */
+  setChoices(p: Progress) {
+    $('level-now').textContent = levelName(p.level);
+    $('skin-now').textContent = SKINS.find((s) => s.id === p.skin)!.name;
+  }
+
+  private card(cls: string, on: boolean, locked: boolean, fn: () => void) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `${cls}${on ? ' on' : ''}${locked ? ' locked' : ''}`;
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+    return b;
+  }
+
+  private line(cls: string, text: string) {
+    const s = document.createElement('span');
+    s.className = cls;
+    s.textContent = text;
+    return s;
+  }
+
+  renderLevels(p: Progress, look: LevelId, pick: (id: LevelId) => void) {
+    const at = this.levelList.scrollTop;
+    this.levelList.textContent = '';
+    for (const l of LEVELS) {
+      const locked = !levelUnlocked(p, l.id), b = this.card('level-card', l.id === look, locked, () => pick(l.id));
+      b.dataset.id = l.id;
+      const icon = document.createElement('span');
+      icon.className = `level-icon lv-${l.id}`;
+      icon.innerHTML = `<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">${ICONS[l.id]}</svg>`;
+      const text = document.createElement('span');
+      text.className = 'card-text';
+      const best = p.depth[l.id] || 0;
+      text.appendChild(this.line('card-name', l.name));
+      text.appendChild(this.line('card-blurb', l.blurb));
+      text.appendChild(this.line('card-state', locked ? `Locked. ${levelLock(p, l.id)}` : best ? `Best ${best} m` : 'Open. Not flown yet'));
+      b.appendChild(icon);
+      b.appendChild(text);
+      this.levelList.appendChild(b);
+    }
+    this.levelList.scrollTop = at;
+    const play = $('level-play'), open = levelUnlocked(p, look);
+    play.textContent = open ? 'Play' : 'Locked';
+    play.setAttribute('aria-disabled', open ? 'false' : 'true');
+    play.setAttribute('aria-label', open ? `Play ${levelName(look)}` : `${levelName(look)} is locked. ${levelLock(p, look)}`);
+  }
+
+  /** Puts the chosen card in sight and gives it the focus back after a redraw. */
+  keepInView(list: 'level' | 'skin', id: string) {
+    const el = (list === 'level' ? this.levelList : this.skinList).querySelector<HTMLElement>(`[data-id="${id}"]`);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: 'nearest' });
+  }
+
+  renderSkins(p: Progress, look: SkinId, pick: (id: SkinId) => void) {
+    this.skinList.textContent = '';
+    for (const k of SKINS) {
+      const locked = !skinUnlocked(p, k.id), b = this.card('skin-card', k.id === look, locked, () => pick(k.id));
+      b.dataset.id = k.id;
+      b.appendChild(this.line('card-name', k.name));
+      b.appendChild(this.line('card-state', locked ? 'Locked' : k.id === p.skin ? 'Flying' : 'Open'));
+      this.skinList.appendChild(b);
+    }
+    const s = SKINS.find((k) => k.id === look)!, open = skinUnlocked(p, look);
+    $('skin-about').textContent = open ? s.blurb : `${s.blurb} ${skinLock(p, look)}.`;
+    const use = $('skin-use');
+    use.textContent = !open ? 'Locked' : look === p.skin ? 'Flying it' : 'Fly this';
+    use.setAttribute('aria-disabled', open ? 'false' : 'true');
   }
 
   showTutorial() {
@@ -278,7 +362,14 @@ class UI {
     setPanelVisible(this.tutorialEl, false);
   }
 
-  showGameOver(score: number, best: number, depth: number, isNewBest: boolean, nearMiss: number) {
+  showGameOver(level: LevelId, score: number, best: number, depth: number, isNewBest: boolean, nearMiss: number, won: { levels: LevelInfo[]; skins: SkinInfo[] }) {
+    const got = [...won.levels.map((l) => `New level: ${l.name}`), ...won.skins.map((k) => `New skin: ${k.name}`)];
+    const unlocked = $('unlocked');
+    unlocked.textContent = '';
+    for (const t of got) unlocked.appendChild(this.line('unlock', t));
+    unlocked.classList.toggle('hidden', !got.length);
+    unlocked.setAttribute('aria-hidden', got.length ? 'false' : 'true');
+    $('board-title').textContent = level === 'shaft' ? 'Top 10 on this device' : `Top 10: ${levelName(level)}`;
     this.finalScoreEl.textContent = String(score);
     this.scoreUnitEl.textContent = score === 1 ? 'gate' : 'gates';
     this.runStatsEl.textContent = '';
@@ -299,9 +390,9 @@ class UI {
     }
     this.newRecordEl.classList.toggle('hidden', !isNewBest);
     this.newRecordEl.setAttribute('aria-hidden', isNewBest ? 'false' : 'true');
-    const id = addToLeaderboard(score, depth);
+    const id = addToLeaderboard(level, score, depth);
     this.show('over');
-    renderLeaderboard(this.leaderboardList, id);
+    renderLeaderboard(this.leaderboardList, level, id);
     this.gameOver.classList.remove('landing');
     void this.gameOver.offsetWidth;
     this.gameOver.classList.add('landing');
@@ -369,7 +460,7 @@ class UI {
 
 // ─── Game ──────────────────────────────────────────────────
 
-interface Gate extends GateView { }
+type Gate = R.Gate;
 
 class AbyssGame {
   private renderer!: THREE.WebGLRenderer;
@@ -392,6 +483,12 @@ class AbyssGame {
   private gateFarZ = 0;
   private gapSize = GATE_INITIAL_GAP;
   private lastGapAngle = 0;
+  private path: R.Path = { x: 0, y: 0, angle: 0 };
+  private dealt = 0;                       // gates set up so far in this run
+  private progress: Progress;
+  private level: LevelId = 'shaft';        // the level being flown, or shown behind the menus
+  private look: SkinId = 'lamp';           // the craft being shown in the picker
+  private opened = false;                  // this run has already earned the next level
   private score = 0;
   private bestScore = 0;
   private depth = 0;
@@ -445,7 +542,14 @@ class AbyssGame {
   private audio = new AudioEngine(LOW_POWER);
 
   constructor(private ui: UI) {
-    try { this.bestScore = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0; } catch { /* ok */ }
+    let store: Storage | null = null;
+    try { store = window.localStorage; } catch { /* blocked */ }
+    this.progress = loadProgress(store || { getItem: () => null, setItem: () => { /* nowhere to keep it */ } });
+    this.bestScore = this.progress.score[this.progress.level] || 0;
+  }
+
+  private save() {
+    try { saveProgress(window.localStorage, this.progress); } catch { /* ok */ }
   }
 
   init(): boolean {
@@ -464,8 +568,12 @@ class AbyssGame {
     if (!LOW_POWER) this.buildPost();
     this.onResize();
 
-    for (let i = 0; i < GATE_POOL; i++) this.gates.push({ z: 0, gapAngle: 0, gapSize: GATE_INITIAL_GAP, passed: false, active: false, flashTimer: 0 });
-    for (let i = 0; i < 6; i++) this.titleGates.push({ z: 0, gapAngle: i * 1.15 + 0.4, gapSize: Math.PI * (0.62 - i * 0.04), passed: false, active: true, flashTimer: 0 });
+    for (let i = 0; i < GATE_POOL; i++) this.gates.push(R.newGate());
+    for (let i = 0; i < 6; i++) this.titleGates.push(R.newGate());
+    this.showLevel(this.progress.level);
+    this.world.setSkin(this.progress.skin);
+    this.look = this.progress.skin;
+    this.ui.setChoices(this.progress);
 
     this.ui.syncMute(this.audio.isMuted());
     this.ui.setBest(this.bestScore);
@@ -512,8 +620,88 @@ class AbyssGame {
     this.ui.show(name);
   }
 
+  // ─── Levels and craft ────────────────
+
+  /** Puts a level behind the menus: its rock, its obstacle and its sound. */
+  private showLevel(id: LevelId) {
+    this.level = id;
+    this.world.setLevel(id);
+    this.audio.setPlace(THEMES[id].sound);
+    const special = THEMES[id].special;
+    this.titleGates.forEach((g, i) => {
+      g.gapAngle = i * 1.15 + 0.4;
+      g.gapSize = Math.PI * (0.62 - i * 0.04);
+      g.active = true;
+      g.passed = false;
+      g.kind = i % 2 ? R.CLASSIC : special;
+      g.dir = i % 4 ? 1 : -1;
+      g.v = 30;
+      // a fixed, handsome pose for each kind
+      if (g.kind === R.IRIS) { g.a = Math.cos(g.gapAngle) * 2.5; g.b = Math.sin(g.gapAngle) * 2.5; g.c = 3.4; }
+      else if (g.kind === R.TURBINE) { g.a = g.gapAngle; g.b = 0.46; }
+      else if (g.kind === R.JAWS) { g.a = g.gapAngle; g.b = i ? -1.5 : 1.2; g.c = 2.4; }
+      else if (g.kind === R.RINGS) { g.a = i % 4 ? 0 : 3.4; g.b = i % 4 ? 3.2 : 6.4; }
+    });
+  }
+
+  private openPicker(name: 'levels' | 'skins') {
+    if (this.screen !== 'title') return;
+    this.audio.resume();
+    this.audio.press();
+    if (name === 'levels') this.ui.renderLevels(this.progress, this.level, (id) => this.lookLevel(id));
+    else {
+      this.look = this.progress.skin;
+      this.ui.renderSkins(this.progress, this.look, (id) => this.lookSkin(id));
+    }
+    try { if (this.historyLevel() < 1) history.pushState({ abyss: 1 }, ''); } catch { /* ok */ }
+    this.go(name);
+  }
+
+  private closePicker() {
+    if (this.screen !== 'levels' && this.screen !== 'skins') return;
+    // a locked level was only being looked at
+    if (this.level !== this.progress.level) this.showLevel(this.progress.level);
+    this.world.setSkin(this.progress.skin);
+    this.ui.setChoices(this.progress);
+    this.ui.setBest(this.bestScore);
+    this.go('title');
+    this.releaseHistory();
+  }
+
+  private lookLevel(id: LevelId) {
+    if (this.screen !== 'levels') return;
+    this.audio.tick();
+    this.showLevel(id);
+    if (levelUnlocked(this.progress, id)) {
+      this.progress.level = id;
+      this.bestScore = this.progress.score[id] || 0;
+      this.save();
+    }
+    this.ui.renderLevels(this.progress, id, (x) => this.lookLevel(x));
+    this.ui.keepInView('level', id);
+  }
+
+  private lookSkin(id: SkinId) {
+    if (this.screen !== 'skins') return;
+    this.audio.tick();
+    this.look = id;
+    this.world.setSkin(id);
+    this.ui.renderSkins(this.progress, id, (x) => this.lookSkin(x));
+    this.ui.keepInView('skin', id);
+  }
+
+  private useSkin() {
+    if (this.screen !== 'skins' || !skinUnlocked(this.progress, this.look)) return;
+    this.audio.press();
+    this.progress.skin = this.look;
+    this.save();
+    this.closePicker();
+  }
+
   private start() {
-    if (this.screen !== 'title' && this.screen !== 'over') return;
+    const s = this.screen;
+    if (s !== 'title' && s !== 'over' && s !== 'levels') return;
+    if (s === 'levels' && !levelUnlocked(this.progress, this.level)) return;
     this.audio.resume();
     this.audio.press();
     this.audio.startFall();
@@ -542,13 +730,16 @@ class AbyssGame {
 
     this.gateFarZ = GATE_FIRST_Z + (GATE_POOL - 1) * GATE_SPACING;
     this.lastGapAngle = Math.random() * TAU;
+    if (this.level !== this.progress.level) this.showLevel(this.progress.level);
+    this.world.setSkin(this.progress.skin);
+    this.bestScore = this.progress.score[this.level] || 0;
+    const next = LEVELS[LEVELS.findIndex((l) => l.id === this.level) + 1];
+    this.opened = !next || levelUnlocked(this.progress, next.id);
+    this.dealt = 0;
     this.gates.forEach((g, i) => {
       g.z = GATE_FIRST_Z + i * GATE_SPACING;
-      g.gapAngle = i === 0 ? this.lastGapAngle : this.nextGapAngle();
-      g.gapSize = GATE_INITIAL_GAP;
-      g.passed = false;
       g.active = true;
-      g.flashTimer = 0;
+      this.deal(g, i === 0 ? GATE_FIRST_Z - PLAYER_AHEAD : GATE_SPACING);
     });
 
     this.world.reset();
@@ -594,6 +785,7 @@ class AbyssGame {
     this.shaftBase += this.cameraZ;
     this.cameraZ = 0;
     this.ui.setBest(this.bestScore);
+    this.ui.setChoices(this.progress);
     this.go('title');
     this.releaseHistory();
   }
@@ -616,13 +808,16 @@ class AbyssGame {
     const isNewBest = this.score > 0 && this.score > this.bestScore;
     if (isNewBest) {
       this.bestScore = this.score;
-      try { localStorage.setItem(BEST_KEY, String(this.bestScore)); } catch { /* ok */ }
+      // the old key is still The Shaft's best, so nothing earlier is lost
+      if (this.level === 'shaft') try { localStorage.setItem(BEST_KEY, String(this.bestScore)); } catch { /* ok */ }
     }
+    const won = recordRun(this.progress, { level: this.level, depth: this.depth, score: this.score, near: this.nearMissCount });
+    this.save();
     this.go('dying');
     const token = this.screenSince;
     window.setTimeout(() => {
       if (this.screen !== 'dying' || this.screenSince !== token) return;
-      this.ui.showGameOver(this.score, this.bestScore, this.depth, isNewBest, this.nearMissCount);
+      this.ui.showGameOver(this.level, this.score, this.bestScore, this.depth, isNewBest, this.nearMissCount, won);
       this.screen = 'over';
       this.screenSince = performance.now();
       if (isNewBest) {
@@ -661,6 +856,7 @@ class AbyssGame {
   private back(): boolean {
     if (this.screen === 'title') return false;
     if (this.screen === 'playing') this.pause();
+    else if (this.screen === 'levels' || this.screen === 'skins') this.closePicker();
     else this.home();
     return true;
   }
@@ -670,6 +866,12 @@ class AbyssGame {
   private setupButtons() {
     const ui = this.ui;
     ui.onPress('start-btn', () => this.start());
+    ui.onPress('levels-btn', () => this.openPicker('levels'));
+    ui.onPress('skins-btn', () => this.openPicker('skins'));
+    ui.onPress('level-back', () => { this.audio.press(); this.closePicker(); });
+    ui.onPress('skin-back', () => { this.audio.press(); this.closePicker(); });
+    ui.onPress('level-play', () => this.start());
+    ui.onPress('skin-use', () => this.useSkin());
     ui.onPress('retry-btn', () => this.start());
     ui.onPress('resume-btn', () => this.unpause());
     ui.onPress('pause-btn', () => this.pause());
@@ -813,7 +1015,8 @@ class AbyssGame {
       this.update(dt);
     }
     // update() may have ended the run
-    const f = this.screen === 'title' ? this.titleFrame(dt) : this.screen === 'playing' ? this.playFrame(dt) : this.wreckFrame(dt);
+    const f = this.screen === 'title' ? this.titleFrame(dt) : this.screen === 'levels' ? this.levelFrame(dt)
+      : this.screen === 'skins' ? this.skinFrame(dt) : this.screen === 'playing' ? this.playFrame(dt) : this.wreckFrame(dt);
     this.world.update(f);
     this.draw();
   };
@@ -859,6 +1062,12 @@ class AbyssGame {
       haptic([12, 30, 12]);
       this.milestoneIdx++;
     }
+    const next = this.opened ? null : LEVELS[LEVELS.findIndex((l) => l.id === this.level) + 1];
+    if (next && this.depth >= next.needs) {
+      this.opened = true;
+      this.ui.showMilestone(`${next.name} open`);
+      this.audio.newBest();
+    }
     // The next number is sprayed on only once the last one is behind the camera.
     if (this.milestoneIdx > 0 && this.depth > DEPTH_MILESTONES[this.milestoneIdx - 1] + 60) this.placeMark();
 
@@ -869,19 +1078,23 @@ class AbyssGame {
     if (this.milestoneIdx < DEPTH_MILESTONES.length) this.world.setMark(DEPTH_MILESTONES[this.milestoneIdx]);
   }
 
-  /**
-   * Advance the gap position by a bounded random step so gates form a flowing,
-   * reachable line rather than random cross-tunnel teleports. The step tightens
-   * as speed rises (less reaction time), which keeps deaths fair, not cheap.
-   */
-  private nextGapAngle(): number {
-    const speedT = clamp01((this.speed - SPEED_INIT) / (SPEED_MAX - SPEED_INIT));
-    const maxStep = Math.PI * (0.85 - 0.4 * speedT);
-    const minStep = Math.PI * 0.12;
-    const mag = minStep + Math.random() * (maxStep - minStep);
-    const dir = Math.random() < 0.5 ? -1 : 1;
-    this.lastGapAngle = ((this.lastGapAngle + dir * mag) % TAU + TAU) % TAU;
-    return this.lastGapAngle;
+  /** Sets one gate up. `ahead` is how far past the one before it stands. */
+  private deal(gate: Gate, ahead: number) {
+    const index = this.dealt++, special = THEMES[this.level].special;
+    if (special === CLASSIC) {
+      // The Shaft deals as it always has: a bounded random step from the last gap.
+      if (index > 0) this.lastGapAngle = R.nextGapAngle(this.lastGapAngle, this.speed, Math.random);
+      gate.kind = CLASSIC;
+      gate.gapAngle = this.lastGapAngle;
+      gate.gapSize = this.gapSize;
+      gate.passed = false;
+      gate.flashTimer = 0;
+      return;
+    }
+    R.placeGate(gate, this.path, R.kindAt(special, index), {
+      index, speed: this.speed, gapSize: this.gapSize,
+      ahead: index === 0 ? ahead : gate.z - this.cameraZ - PLAYER_AHEAD,
+    }, Math.random);
   }
 
   private updateGates(dt: number, speedT: number) {
@@ -890,16 +1103,8 @@ class AbyssGame {
       if (gate.flashTimer > 0) gate.flashTimer -= dt;
 
       if (!gate.passed && this.prevZ + PLAYER_AHEAD < gate.z && this.cameraZ + PLAYER_AHEAD >= gate.z) {
-        let diff = Math.atan2(this.playerY, this.playerX) - gate.gapAngle;
-        while (diff > Math.PI) diff -= TAU;
-        while (diff < -Math.PI) diff += TAU;
-
-        // Account for player body radius so near-miss edges feel fair
-        const radial = Math.max(Math.hypot(this.playerX, this.playerY), 0.35);
-        const bodyMargin = Math.asin(Math.min(1, PLAYER_RADIUS / radial));
-        const halfGap = Math.max(0.02, gate.gapSize / 2 - bodyMargin);
-
-        if (Math.abs(diff) >= halfGap) {
+        const closeness = R.passCloseness(gate, this.playerX, this.playerY);
+        if (closeness < 0) {
           this.die(gate);
           return;
         }
@@ -923,7 +1128,6 @@ class AbyssGame {
         this.gapSize = Math.max(this.gapSize - GATE_GAP_SHRINK, GATE_MIN_GAP);
 
         // 0 = dead centre of the gap, 1 = grazing the barrier edge.
-        const closeness = Math.abs(diff) / halfGap;
         this.kick = Math.max(this.kick, 0.35 + closeness * 0.3);
         if (closeness > 0.6) this.shake = Math.max(this.shake, closeness * 0.32);
         // Genuine near-miss: reward the tight squeeze with a distinct cue.
@@ -932,18 +1136,20 @@ class AbyssGame {
           this.squeeze = 1;
           this.audio.scrape(pan);
           haptic([10, 24]);
-          const a = gate.gapAngle + Math.sign(diff) * (gate.gapSize / 2), r = Math.max(1, radial);
-          this.world.spark(Math.cos(a) * r, Math.sin(a) * r, gate.z - 0.6, 18, 5 + this.speed * 0.06);
+          let x = this.playerX, y = this.playerY;
+          if (gate.kind === CLASSIC) {
+            const r = Math.max(1, Math.hypot(x, y)), side = Math.sign(R.wrapAngle(Math.atan2(y, x) - gate.gapAngle));
+            const a = gate.gapAngle + side * (gate.gapSize / 2);
+            x = Math.cos(a) * r; y = Math.sin(a) * r;
+          }
+          this.world.spark(x, y, gate.z - 0.6, 18, 5 + this.speed * 0.06);
         }
       }
 
       if (gate.z < this.cameraZ - 30) {
         this.gateFarZ += GATE_SPACING;
         gate.z = this.gateFarZ;
-        gate.gapAngle = this.nextGapAngle();
-        gate.gapSize = this.gapSize;
-        gate.passed = false;
-        gate.flashTimer = 0;
+        this.deal(gate, GATE_SPACING);
       }
     }
   }
@@ -959,7 +1165,7 @@ class AbyssGame {
   private frame: Frame = {
     dt: 0, time: 0, cameraZ: 0, shaftZ: 0, camX: 0, camY: 0, camBack: 0, camRoll: 0, fov: 78, lookX: 0, lookY: 0,
     playerX: 0, playerY: 0, bank: 0, pitch: 0, shipVisible: false, shipLag: 0, thrust: 0, speed: 0, depth: 0,
-    lamp: 1, lampX: 0, lampY: 0, lampZ: 14, gates: [], heat: 1, hitGate: null, title: 1,
+    lamp: 1, lampX: 0, lampY: 0, lampZ: 14, gates: [], heat: 1, hitGate: null, title: 1, preview: false,
   };
 
   private titleLook(tall: number) { return 4.2 - 10.2 * tall; }
@@ -978,7 +1184,34 @@ class AbyssGame {
     f.lookX = 0; f.lookY = this.titleLook(v.tall);
     f.shipVisible = false; f.thrust = 0; f.speed = 3.2; f.depth = 0;
     f.lamp = 0.85 + Math.sin(t * 0.9) * 0.05 * calm; f.lampX = Math.sin(t * 0.31) * 2.5 * calm; f.lampY = 5.5; f.lampZ = 9;
-    f.gates = this.titleGates; f.heat = 0.62; f.hitGate = null; f.title = 1;
+    f.gates = this.titleGates; f.heat = 0.62; f.hitGate = null; f.title = 1; f.preview = false;
+    return f;
+  }
+
+  /** Choosing a level: its own obstacle hangs close, above the list. */
+  private levelFrame(dt: number): Frame {
+    const f = this.titleFrame(dt), wide = innerWidth > innerHeight;
+    this.titleGates.forEach((g, i) => { g.z = this.cameraZ + 36 + i * 34; });
+    f.title = 0;
+    f.fov = wide ? 70 : f.fov;
+    f.lookX = wide ? -52 : 0;              // shift the shaft clear of the list
+    f.lookY = wide ? 0 : -42;
+    f.lamp = 1; f.lampZ = 24;
+    return f;
+  }
+
+  /** Choosing a craft: held up close and turned about, its trail behind it. */
+  private skinFrame(dt: number): Frame {
+    const f = this.titleFrame(dt), wide = innerWidth > innerHeight, t = this.clock;
+    this.titleGates.forEach((g, i) => { g.z = this.cameraZ + 90 + i * 34; });
+    this.cameraZ += 6 * dt;
+    f.cameraZ = this.cameraZ; f.shaftZ = this.shaftBase + this.cameraZ;
+    f.camX = 0; f.camY = 0.9; f.camBack = 0; f.camRoll = 0; f.fov = 68;
+    f.lookX = wide ? (innerHeight < 260 ? -62 : -34) : 0; f.lookY = wide ? -8 : -30;   // a short screen: clear of the cards
+    f.playerX = Math.sin(t * 0.8) * 0.15;
+    f.playerY = 0; f.bank = Math.sin(t * 1.1) * 0.14; f.pitch = 0.1;
+    f.shipVisible = true; f.shipLag = 0; f.thrust = 0.7; f.speed = 11; f.title = 0; f.preview = true;
+    f.lamp = 1; f.lampX = 2.5; f.lampY = 3; f.lampZ = 1; f.heat = 0.5;
     return f;
   }
 
@@ -1016,6 +1249,7 @@ class AbyssGame {
     f.lampX = this.playerX; f.lampY = this.playerY; f.lampZ = PLAYER_AHEAD + 2;
     f.gates = this.gates; f.heat = 1; f.hitGate = null;
     f.title = this.fromTitle && calm ? 1 - Math.min(1, this.dive * 1.5) : 0;
+    f.preview = false;
     return f;
   }
 
