@@ -80,8 +80,10 @@ export const ROCK_FRAG = /* glsl */ `
     sp *= sp; sp *= sp; sp *= sp; sp *= sp;
     vec3 col = uRockCol * t.b * (dif * att) + vec3(0.80, 0.92, 0.95) * (sp * att * uWet * t.a);
     col += vSpill * t.b * (0.55 + 0.45 * dif + sp * uWet);
-    // what grows or burns in the walls of the newer levels (zero in The Shaft)
+#ifdef GLOWWALL
+    // what grows or burns in the walls of the newer levels (not in The Shaft)
     col += uEmit * smoothstep(0.55, 0.95, t.a) * (0.62 + 0.38 * sin(uTime * 1.6 + vUv.y * 5.0 + vUv.x * 9.0));
+#endif
     gl_FragColor = vec4(col * vFog.a + vFog.rgb + dither(), 1.0);
   }
 `;

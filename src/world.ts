@@ -273,6 +273,9 @@ export class World {
     u.uSpill.value = t.spill;
     this.bakeRock();
     this.buildRock();
+    const rock = this.rock!.material as THREE.ShaderMaterial;
+    rock.defines = t.style ? { GLOWWALL: 1 } : {};
+    rock.needsUpdate = true;
     this.buildFrames();
     if (t.special !== CLASSIC) this.obstacle(t.special);     // built now, not in mid-fall
     this.paintMark = -1;
