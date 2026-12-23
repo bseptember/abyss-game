@@ -54,7 +54,7 @@ export const OBSTACLE_VERT = /* glsl */ `
     vec3 n = normalize(aN);
     vec3 L = uLamp - p; float d2 = dot(L, L);
     float dif = max(dot(n, L * inversesqrt(d2)), 0.0) * uLampI * 0.85 / (1.0 + d2 * 0.010);
-    vCol = uSteel * aG.x * (dif + 0.035);
+    vCol = uSteel * aG.x * (dif + 0.10);
     float heat = iB.x * (0.62 + 0.07 * sin(uTime * 1.7 + length(p.xy) * 1.3));
     vEm = vec2(aG.y * heat, aG.z * iB.y);
     vCol += uSteel * aG.x * vec3(0.16, 0.035, 0.008) * heat * step(0.3, aG.y);
@@ -101,7 +101,7 @@ function iris(o: Out, lite: boolean) {
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU, b = ((i + 1) / n) * TAU;
     for (let k = 0; k < 3; k++) {
-      const s0 = k / 3, s1 = (k + 1) / 3, g0: V4 = [0.62 - k * 0.1, 0.12 - k * 0.04, 0, 0.4], g1: V4 = [0.52 - k * 0.1, 0.08 - k * 0.04, 0, 0.4];
+      const s0 = k / 3, s1 = (k + 1) / 3, g0: V4 = [0.9 - k * 0.14, 0.4 - k * 0.08, 0, 0.4], g1: V4 = [0.76 - k * 0.14, 0.32 - k * 0.08, 0, 0.4];
       quad(o, [[a, s0, 0.3, 0], [b, s0, 0.3, 0], [b, s1, 0.3, 0], [a, s1, 0.3, 0]], flat4(FRONT), [g0, g0, g1, g1]);
     }
   }
@@ -123,7 +123,7 @@ function turbine(o: Out, lite: boolean) {
       const a = -1 + (2 * i) / n, b = -1 + (2 * (i + 1)) / n;
       for (let j = 0; j < 4; j++) {
         const r0 = R0 + ((R1 - R0) * j) / 4, r1 = R0 + ((R1 - R0) * (j + 1)) / 4;
-        const g = (t: number): V4 => [0.5 + 0.32 * (t + 1) * 0.5, 0.07, 0, 0.5 - 0.3 * t];
+        const g = (t: number): V4 => [0.7 + 0.6 * (t + 1) * 0.5, 0.52 - 0.06 * j, 0, 0.5 - 0.3 * t];
         quad(o, [[k, a, r0, 0], [k, b, r0, 0], [k, b, r1, 0], [k, a, r1, 0]], flat4(FRONT), [g(a), g(b), g(b), g(a)]);
       }
     }
@@ -143,7 +143,7 @@ function jaws(o: Out, lite: boolean) {
     for (let i = 0; i < n; i++) {
       const a = -1 + (2 * i) / n, b = -1 + (2 * (i + 1)) / n;
       for (let j = 0; j < 4; j++) {
-        const v0 = j / 4, v1 = (j + 1) / 4, g0: V4 = [0.72 - j * 0.08, j ? 0.03 : 0.1, 0, 0.45], g1: V4 = [0.64 - j * 0.08, 0.02, 0, 0.45];
+        const v0 = j / 4, v1 = (j + 1) / 4, g0: V4 = [1.0 - j * 0.11, j ? 0.3 - j * 0.04 : 0.5, 0, 0.45], g1: V4 = [0.9 - j * 0.11, 0.26 - j * 0.05, 0, 0.45];
         quad(o, [[a, v0, side, 0.3], [b, v0, side, 0.3], [b, v1, side, 0.3], [a, v1, side, 0.3]], flat4(FRONT), [g0, g0, g1, g1]);
       }
     }

@@ -25,6 +25,7 @@ export interface Theme {
   emit: number[];               // what glows in the walls
   lamp: number[];               // the small lights on the dressing
   silt: number[]; swirl: number; streak: number;
+  spill: number;                // how much the hot gates warm the wall
   style: number;                // rock picture, see BAKE_FRAG
   sound: Sound;
 }
@@ -49,35 +50,35 @@ export const THEMES: Record<LevelId, Theme> = {
       { d: 5000, a: [0.003, 0.004, 0.005], b: [0.010, 0.016, 0.018], c: [0.26, 0.33, 0.34], reach: 66, rock: [0.36, 0.38, 0.39], wet: 1.2, relief: 3.4, frames: 0, silt: 0.5 },
     ],
     steel: [0.40, 0.47, 0.48], cold: [0.80, 0.95, 0.96], emit: [0, 0, 0], lamp: [0.62, 0.78, 0.80],
-    silt: [0.80, 0.95, 0.96], swirl: 0, streak: 1, style: 0,
+    silt: [0.80, 0.95, 0.96], swirl: 0, streak: 1, spill: 1, style: 0,
     sound: { low: 73.42, air: 210, scale: PENTATONIC, extra: 'none' },
   },
   caves: {
     special: IRIS,
     strata: [{ d: 0, a: [0.006, 0.010, 0.030], b: [0.018, 0.060, 0.105], c: [0.30, 0.78, 0.66], reach: 56, rock: [0.20, 0.34, 0.48], wet: 0.7, relief: 3.0, frames: 1, silt: 1.0 }],
     steel: [0.26, 0.42, 0.40], cold: [0.72, 1.0, 0.70], emit: [0.30, 1.05, 0.42], lamp: [0.55, 1.0, 0.45],
-    silt: [0.60, 1.0, 0.45], swirl: 0.25, streak: 0.35, style: 1,
+    silt: [0.60, 1.0, 0.45], swirl: 0.25, streak: 0.35, spill: 0.55, style: 1,
     sound: { low: 61.74, air: 150, scale: [164.81, 196.0, 220.0, 246.94, 293.66, 329.63, 392.0, 440.0, 493.88, 587.33], extra: 'drip' },
   },
   brass: {
     special: TURBINE,
     strata: [{ d: 0, a: [0.030, 0.020, 0.008], b: [0.135, 0.095, 0.035], c: [0.86, 0.74, 0.46], reach: 62, rock: [0.88, 0.66, 0.30], wet: 1.5, relief: 2.6, frames: 1, silt: 0.45 }],
     steel: [0.66, 0.52, 0.26], cold: [1.0, 0.96, 0.78], emit: [0.95, 0.80, 0.42], lamp: [1.0, 0.86, 0.50],
-    silt: [1.0, 0.86, 0.52], swirl: -0.12, streak: 1.6, style: 2,
+    silt: [1.0, 0.86, 0.52], swirl: -0.12, streak: 1.6, spill: 0.7, style: 2,
     sound: { low: 82.41, air: 330, scale: [130.81, 155.56, 174.61, 196.0, 233.08, 261.63, 311.13, 349.23, 392.0, 466.16], extra: 'tick' },
   },
   glacier: {
     special: JAWS,
-    strata: [{ d: 0, a: [0.050, 0.130, 0.240], b: [0.205, 0.420, 0.600], c: [0.80, 0.94, 1.0], reach: 74, rock: [0.80, 1.05, 1.28], wet: 1.6, relief: 2.6, frames: 1, silt: 1.0 }],
+    strata: [{ d: 0, a: [0.050, 0.130, 0.240], b: [0.205, 0.420, 0.600], c: [0.80, 0.94, 1.0], reach: 74, rock: [0.76, 1.12, 1.45], wet: 1.6, relief: 2.6, frames: 1, silt: 1.0 }],
     steel: [0.30, 0.50, 0.74], cold: [0.86, 0.97, 1.0], emit: [0.16, 0.46, 0.80], lamp: [0.80, 0.92, 1.0],
-    silt: [1.0, 1.0, 1.0], swirl: 0.55, streak: 0.12, style: 3,
+    silt: [1.0, 1.0, 1.0], swirl: 0.55, streak: 0.12, spill: 0.22, style: 3,
     sound: { low: 98.0, air: 640, scale: [196.0, 220.0, 246.94, 293.66, 329.63, 392.0, 440.0, 493.88, 587.33, 659.25], extra: 'wind' },
   },
   reactor: {
     special: RINGS,
     strata: [{ d: 0, a: [0.022, 0.004, 0.034], b: [0.095, 0.022, 0.135], c: [0.74, 0.38, 0.92], reach: 60, rock: [0.34, 0.22, 0.44], wet: 1.9, relief: 2.4, frames: 1, silt: 0.6 }],
     steel: [0.44, 0.32, 0.58], cold: [0.94, 0.80, 1.0], emit: [0.95, 0.18, 1.15], lamp: [0.95, 0.45, 1.0],
-    silt: [0.90, 0.55, 1.0], swirl: 1.1, streak: 2.4, style: 4,
+    silt: [0.90, 0.55, 1.0], swirl: 1.1, streak: 2.4, spill: 0.5, style: 4,
     sound: { low: 55.0, air: 260, scale: [138.59, 164.81, 185.0, 207.65, 246.94, 277.18, 329.63, 369.99, 415.3, 493.88], extra: 'hum' },
   },
 };
@@ -156,7 +157,7 @@ export function dressing(level: LevelId, lite: boolean): { mesh: Mesh3; lights: 
   if (level === 'caves') {
     // glowing toadstools and hanging tendrils growing in from the wall
     for (let k = 0; k < 9; k++) {
-      const a = (k / 9) * TAU + R() * 0.5, len = 0.8 + R() * 1.5, cap = 0.45 + R() * 0.75, z = (R() - 0.5) * 14;
+      const a = (k / 9) * TAU + R() * 0.5, len = 0.8 + R() * 1.5, cap = 0.35 + R() * 0.45, z = (R() - 0.5) * 14;
       let f = m.count;
       m.box(11.6 - len, -0.11, -0.11, 12.4, 0.11, 0.11, [0.6, 0.12, 0]);
       m.move(f, 0, 0, z); m.turn(f, a);
@@ -172,7 +173,7 @@ export function dressing(level: LevelId, lite: boolean): { mesh: Mesh3; lights: 
       m.move(f, 0, 0, z); m.turn(f, a);
       lights.push([a, 11.6 - len - 0.45, z]);
     }
-    return { mesh: m, lights, spin: 0, size: 2.2 };
+    return { mesh: m, lights, spin: 0, size: 1.7 };
   }
   if (level === 'brass') {
     // a great toothed wheel that turns

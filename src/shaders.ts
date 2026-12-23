@@ -32,11 +32,12 @@ export const EMBER = /* glsl */ `
 /** Light spilled on the rock by the two nearest bulkheads: warm on the closed side, pale on the open side. */
 const SPILL = /* glsl */ `
   uniform vec4 uGate0; uniform vec4 uGate1;   // x: z, y: gap direction, z: cos(half gap), w: heat
+  uniform float uSpill;
   vec3 spillFrom(vec4 g, vec3 p) {
     float dz = p.z - g.x;
     float near = exp(-dz * dz * 0.028);
     float side = smoothstep(g.z - 0.22, g.z + 0.12, dot(normalize(p.xy), vec2(cos(g.y), sin(g.y))));
-    return mix(vec3(0.50, 0.105, 0.022) * g.w, uFogC * 0.24, side) * near;
+    return mix(vec3(0.50, 0.105, 0.022) * g.w * uSpill, uFogC * 0.24, side) * near;
   }
 `;
 

@@ -108,7 +108,7 @@ export class World {
       uColdCol: v3([0.80, 0.95, 0.96]),
       uGate0: { value: new THREE.Vector4(-99, 0, 0, 0) }, uGate1: { value: new THREE.Vector4(-99, 0, 0, 0) },
       uScroll: { value: 0 }, uStreak: { value: 1 }, uSilt: { value: 1 },
-      uEmit: v3([0, 0, 0]), uSiltCol: v3([0.80, 0.95, 0.96]), uSwirl: { value: 0 },
+      uEmit: v3([0, 0, 0]), uSiltCol: v3([0.80, 0.95, 0.96]), uSwirl: { value: 0 }, uSpill: { value: 1 },
     };
     this.bakeRock();
     this.buildRock();
@@ -270,6 +270,7 @@ export class World {
     u.uEmit.value.fromArray(t.emit);
     u.uSiltCol.value.fromArray(t.silt);
     u.uSwirl.value = t.swirl;
+    u.uSpill.value = t.spill;
     this.bakeRock();
     this.buildRock();
     this.buildFrames();
