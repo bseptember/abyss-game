@@ -893,9 +893,9 @@ html, body {
   .pick-btn { min-height: 44px; }
 
   .level-card { min-height: 52px; }
-  .skin-list { gap: 4px; }
-  .skin-card { min-height: 44px; padding-top: 0; padding-bottom: 0; }
-  #skin-about { margin: 0.2rem 0 0; font-size: 0.85rem; }
+  .skin-list { padding-top: 0; padding-bottom: 0; }
+  .skin-card { min-height: 44px; margin-top: 2px; margin-bottom: 2px; padding-top: 0; padding-bottom: 0; }
+  #skin-about { min-height: 0; margin: 0; padding-top: 0.2rem; font-size: 0.85rem; }
   .pick-go { min-height: 44px; margin-top: 0.2rem; }
 
   #game-over .word { font-size: 1.3rem; }
