@@ -874,3 +874,8 @@ html, body {
   #game-over.landing .run-stats,
   #game-over.landing #new-record { animation: none; opacity: 1; }
 }
+
+/* phone held sideways: the extra row needs the tagline's space, or it lands on the logo */
+@media (max-height: 360px) and (min-aspect-ratio: 1/1) {
+  #start-screen .subtitle { display: none; }
+}

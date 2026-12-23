@@ -30,6 +30,8 @@ export interface SkinShape {
   trail: Trail;
   /** Nose-down lean, so a flat craft shows its outline from behind. */
   tilt?: number;
+  /** How much further back a wide craft is held in the picker. */
+  far?: number;
 }
 
 const fixed = (pts: [number, number][]) => () => pts;
@@ -89,7 +91,7 @@ function dart(): SkinShape {
     m.flat([[0.12 * s, 0.12, -0.3], [0.5 * s, 0.75, -1.15], [0.45 * s, 0.7, -1.3], [0.12 * s, 0.12, -0.95]], [1.1, 0.12, 0]);
   }
   return {
-    tilt: 0.42,
+    tilt: 0.42, far: 1.5,
     steel: [0.78, 0.68, 0.36], accent: [1.0, 0.92, 0.55], glow: [0.72, 0.60, 0.30], parts: [{ mesh: m }],
     trail: { at: fixed([[-1.34, 0], [1.34, 0]]), width: 0.035, colour: [1.0, 0.88, 0.45], length: 1.9, strength: 1.3 },
   };
@@ -125,7 +127,7 @@ function moth(): SkinShape {
 
 function manta(): SkinShape {
   const body = new Mesh3();
-  plate(body, [[0, 1.3], [0.55, 0.45], [0.5, -0.55], [0, -0.9], [-0.5, -0.55], [-0.55, 0.45]], 0.09, [0.9, 0.04, 0]);
+  plate(body, [[0, 1.3], [0.55, 0.45], [0.5, -0.55], [0, -0.9], [-0.5, -0.55], [-0.55, 0.45]], 0.09, [1.45, 0.16, 0]);
   body.box(-0.05, -0.05, -2.4, 0.05, 0.05, -0.8, [1.1, 0.35, 0]);
   body.box(-0.13, -0.04, -2.65, 0.13, 0.04, -2.4, [0.5, 1.3, 0]);
   for (const s of [-1, 1]) {
@@ -141,7 +143,7 @@ function manta(): SkinShape {
   };
   const flap = (s: number) => (o: THREE.Object3D, t: number) => { o.rotation.z = s * Math.sin(t * 3.2) * 0.34; };
   return {
-    tilt: 0.62,
+    tilt: 0.62, far: 1.9,
     steel: [0.24, 0.62, 0.95], accent: [0.45, 0.90, 1.0], glow: [0.20, 0.46, 0.72],
     parts: [{ mesh: body }, { mesh: wing(1), move: flap(1) }, { mesh: wing(-1), move: flap(-1) }],
     trail: { at: (t) => [[Math.sin(t * 4) * 0.22, 0]], width: 0.17, colour: [0.35, 0.78, 1.0], length: 2.4, strength: 0.9 },

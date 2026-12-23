@@ -728,7 +728,7 @@ export class World {
     this.ribbon.visible = f.shipVisible && f.thrust > 0;
     if (!f.shipVisible) { this.history.length = 0; return; }
     const skin = this.skin, t = f.time;
-    const z = f.preview ? 5.6 : 12 - f.shipLag * 11, y = f.playerY - f.shipLag * 2.4;
+    const z = f.preview ? 5.6 + (skin.far || 0) : 12 - f.shipLag * 11, y = f.playerY - f.shipLag * 2.4;
     this.ship.position.set(f.playerX, y, z);
     this.ship.rotation.set(f.pitch + (skin.tilt || 0), f.preview ? Math.sin(t * 0.7) * 0.95 : 0, f.bank);
     for (const move of this.shipMoves) move(t);
