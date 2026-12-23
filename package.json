@@ -12,6 +12,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/*.test.ts\"",
     "preview": "vite preview",
     "build:gh": "vite build --base=/abyss-game/",
     "deploy": "npm run build && wrangler deploy",
