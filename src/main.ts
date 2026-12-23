@@ -1207,7 +1207,7 @@ class AbyssGame {
     this.cameraZ += 6 * dt;
     f.cameraZ = this.cameraZ; f.shaftZ = this.shaftBase + this.cameraZ;
     f.camX = 0; f.camY = 0.9; f.camBack = 0; f.camRoll = 0; f.fov = 68;
-    f.lookX = wide ? -34 : 0; f.lookY = wide ? -8 : -30;
+    f.lookX = wide ? (innerHeight < 260 ? -62 : -34) : 0; f.lookY = wide ? -8 : -30;   // a short screen: clear of the cards
     f.playerX = Math.sin(t * 0.8) * 0.15;
     f.playerY = 0; f.bank = Math.sin(t * 1.1) * 0.14; f.pitch = 0.1;
     f.shipVisible = true; f.shipLag = 0; f.thrust = 0.7; f.speed = 11; f.title = 0; f.preview = true;
