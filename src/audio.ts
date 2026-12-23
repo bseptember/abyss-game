@@ -1,11 +1,10 @@
 // Every sound in ABYSS, made on the spot. Air, iron and one bell.
 // Nothing is created or played before the player's first press.
 
+import type { Sound } from './themes';
+
 const MUTE_KEY = 'abyss-muted';
 const LEVEL = 0.85;
-
-// D minor pentatonic over two octaves: a clean run climbs it, gate by gate.
-const SCALE = [146.83, 174.61, 196.0, 220.0, 261.63, 293.66, 349.23, 392.0, 440.0, 523.25];
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -14,6 +13,10 @@ export class AudioEngine {
   private wet: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private muted = false;
+  // Each level rings its own notes and hums its own drone. The Shaft's: D minor pentatonic.
+  private place: Sound = { low: 73.42, air: 210, scale: [146.83, 174.61, 196.0, 220.0, 261.63, 293.66, 349.23, 392.0, 440.0, 523.25], extra: 'none' };
+  private nextExtra = 0;
+  private beat = 0;
   private bed: {
     out: GainNode; air: BiquadFilterNode; airGain: GainNode; hiss: GainNode;
     low: OscillatorNode; low2: OscillatorNode; throb: OscillatorNode; throbDepth: GainNode; parts: AudioScheduledSourceNode[];
@@ -24,6 +27,8 @@ export class AudioEngine {
   }
 
   isMuted() { return this.muted; }
+
+  setPlace(sound: Sound) { this.place = sound; }
 
   setMuted(muted: boolean) {
     this.muted = muted;
@@ -178,7 +183,7 @@ export class AudioEngine {
     const loop = () => { const s = ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; return s; };
     // rushing air
     const a = loop(), air = ctx.createBiquadFilter(), airGain = ctx.createGain();
-    air.type = 'bandpass'; air.frequency.value = 210; air.Q.value = 0.7; airGain.gain.value = 0.10;
+    air.type = 'bandpass'; air.frequency.value = this.place.air; air.Q.value = 0.7; airGain.gain.value = 0.10;
     a.connect(air); air.connect(airGain); airGain.connect(out);
     const b = loop(), hp = ctx.createBiquadFilter(), hiss = ctx.createGain();
     hp.type = 'highpass'; hp.frequency.value = 3800; hiss.gain.value = 0;
@@ -188,7 +193,7 @@ export class AudioEngine {
     const lowGain = ctx.createGain();
     lowGain.gain.value = 0.15;
     const low = ctx.createOscillator(), low2 = ctx.createOscillator();
-    low.frequency.value = 73.42; low2.frequency.value = 73.9;
+    low.frequency.value = this.place.low; low2.frequency.value = this.place.low * 1.0065;
     low2.type = 'triangle';
     low.connect(lowGain); low2.connect(lowGain); lowGain.connect(out);
     // a throb that tightens as you speed up
@@ -208,13 +213,34 @@ export class AudioEngine {
   setFall(t: number) {
     if (!this.bed || !this.ctx) return;
     const n = this.ctx.currentTime, b = this.bed, k = 0.25;
-    b.air.frequency.setTargetAtTime(210 + t * 1250, n, k);
+    b.air.frequency.setTargetAtTime(this.place.air + t * 1250, n, k);
     b.airGain.gain.setTargetAtTime(0.10 + t * 0.15, n, k);
     b.hiss.gain.setTargetAtTime(t * t * 0.035, n, k);
-    b.low.frequency.setTargetAtTime(73.42 * (1 + t * 0.5), n, k);
-    b.low2.frequency.setTargetAtTime(73.9 * (1 + t * 0.505), n, k);
+    b.low.frequency.setTargetAtTime(this.place.low * (1 + t * 0.5), n, k);
+    b.low2.frequency.setTargetAtTime(this.place.low * 1.0065 * (1 + t * 0.505), n, k);
+    if (n >= this.nextExtra) this.ambient(n);
     b.throb.frequency.setTargetAtTime(1.3 + t * 4.2, n, k);
     b.throbDepth.gain.setTargetAtTime(0.05 + t * 0.06, n, k);
+  }
+
+  /** A small sound of the place: water, clockwork, wind or coil. */
+  private ambient(t: number) {
+    const e = this.place.extra, r = Math.random(), pan = Math.random() * 1.4 - 0.7;
+    this.nextExtra = t + 2;
+    if (e === 'drip') {
+      this.tone('sine', 900 + r * 900, 420 + r * 300, 0.05, t, 0.003, 0.16, pan, 0.9);
+      this.nextExtra = t + 0.5 + r * 1.6;
+    } else if (e === 'tick') {
+      this.gust('bandpass', this.beat++ % 2 ? 2500 : 3400, 2000, 9, 0.11, t, 0.001, 0.03, this.beat % 2 ? 0.4 : -0.4, 0.3);
+      this.nextExtra = t + 0.42;
+    } else if (e === 'wind') {
+      this.gust('bandpass', 500 + r * 500, 1100 + r * 700, 7, 0.085, t, 0.9, 1.3, pan, 0.5);
+      this.nextExtra = t + 1.8 + r * 2;
+    } else if (e === 'hum') {
+      this.tone('sawtooth', this.place.low * 2, this.place.low * 2.04, 0.022, t, 0.35, 0.7, pan, 0.4);
+      this.tone('sine', this.place.low * 12, this.place.low * 16, 0.012, t + 0.5, 0.2, 0.4, -pan, 0.8);
+      this.nextExtra = t + 1.5;
+    }
   }
 
   /** Paused: the air holds its breath. */
@@ -238,7 +264,7 @@ export class AudioEngine {
   /** A bulkhead goes by: heavy air on the side the opening was, and struck iron a step up the scale. */
   pass(count: number, pan: number, speed: number) {
     if (!this.ready()) return;
-    const t = this.ctx!.currentTime, f = SCALE[(count - 1) % SCALE.length] * (1 + (Math.random() - 0.5) * 0.008);
+    const t = this.ctx!.currentTime, f = this.place.scale[(count - 1) % this.place.scale.length] * (1 + (Math.random() - 0.5) * 0.008);
     const short = 1 - speed * 0.45;
     this.gust('bandpass', 900, 150, 0.8, 0.30, t, 0.012, 0.26 * short, -pan * 0.5, 0.35);
     this.tone('sine', 96, 46, 0.30, t, 0.006, 0.24 * short, 0, 0.1);

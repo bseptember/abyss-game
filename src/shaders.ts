@@ -63,6 +63,7 @@ export const ROCK_VERT = /* glsl */ `
 
 export const ROCK_FRAG = /* glsl */ `
   uniform sampler2D uRock; uniform vec3 uRockCol; uniform float uWet; uniform float uRelief; uniform float uLampI;
+  uniform vec3 uEmit; uniform float uTime;
   varying vec3 vN; varying vec3 vT; varying vec3 vL; varying vec3 vP;
   varying vec2 vUv; varying vec4 vFog; varying vec3 vSpill;
   ${DITHER}
@@ -78,6 +79,8 @@ export const ROCK_FRAG = /* glsl */ `
     sp *= sp; sp *= sp; sp *= sp; sp *= sp;
     vec3 col = uRockCol * t.b * (dif * att) + vec3(0.80, 0.92, 0.95) * (sp * att * uWet * t.a);
     col += vSpill * t.b * (0.55 + 0.45 * dif + sp * uWet);
+    // what grows or burns in the walls of the newer levels (zero in The Shaft)
+    col += uEmit * smoothstep(0.55, 0.95, t.a) * (0.62 + 0.38 * sin(uTime * 1.6 + vUv.y * 5.0 + vUv.x * 9.0));
     gl_FragColor = vec4(col * vFog.a + vFog.rgb + dither(), 1.0);
   }
 `;
@@ -205,9 +208,12 @@ export const BEAM_FRAG = /* glsl */ `
 export const SILT_VERT = /* glsl */ `
   attribute float aEnd;
   uniform float uScroll; uniform float uStreak; uniform vec3 uLamp; uniform float uLampI; uniform float uSilt;
+  uniform float uSwirl; uniform float uTime;
   varying float vA;
   void main() {
     vec3 p = position;
+    float w = uSwirl * (uTime * 0.6 + p.z * 0.05);
+    p.xy = mat2(cos(w), sin(w), -sin(w), cos(w)) * p.xy;
     p.z = mod(p.z - uScroll, 120.0) - 12.0;
     vec3 L = uLamp - p;
     float d = length(p - cameraPosition);
@@ -217,8 +223,8 @@ export const SILT_VERT = /* glsl */ `
   }
 `;
 export const SILT_FRAG = /* glsl */ `
-  uniform vec3 uColdCol; varying float vA;
-  void main() { gl_FragColor = vec4(uColdCol * vA, 1.0); }
+  uniform vec3 uSiltCol; varying float vA;
+  void main() { gl_FragColor = vec4(uSiltCol * vA, 1.0); }
 `;
 
 // Soft round light, used for work lamps, the engine and sparks.
@@ -294,6 +300,75 @@ export const BAKE_FRAG = /* glsl */ `
     }
     return sqrt(b) - sqrt(a);
   }
+  // The newer levels: x = height, y = what glows there.
+  vec2 cell(vec2 p, vec2 per, out float id) {
+    vec2 i = floor(p), f = fract(p); float a = 8.0, b = 8.0; id = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y)); vec2 o = h2(i + g, per) * 0.9;
+      float d = dot(g + o - f, g + o - f);
+      if (d < a) { b = a; a = d; id = h1(i + g + 7.0, per); } else if (d < b) b = d;
+    }
+    return vec2(sqrt(a), sqrt(b) - sqrt(a));
+  }
+#if STYLE == 1
+  vec2 styled(vec2 uv) {   // flowstone bulbs, with patches of fungus
+    float id, id2;
+    vec2 w = vec2(fbm(uv * 4.0, vec2(4.0)), fbm(uv * 4.0 + 9.0, vec2(4.0))) - 0.5;
+    vec2 a = cell(uv * vec2(6.0, 5.0) + w * 1.2, vec2(6.0, 5.0), id);
+    vec2 b = cell(uv * vec2(22.0, 18.0) + w * 3.0, vec2(22.0, 18.0), id2);
+    float h = (1.0 - a.x * a.x) * 0.62 + (1.0 - b.x) * 0.16 + fbm(uv * 24.0, vec2(24.0)) * 0.22;
+    float patchy = smoothstep(0.50, 0.66, fbm(uv * 3.0 + 4.0, vec2(3.0)));
+    float dots = (1.0 - smoothstep(0.16, 0.30, b.x)) * step(0.45, id2) * patchy;
+    float vein = (1.0 - smoothstep(0.015, 0.05, a.y)) * step(0.62, id) * 0.85;
+    return vec2(h, max(dots, vein));
+  }
+#elif STYLE == 2
+  vec2 styled(vec2 uv) {   // riveted plates, with a few little round windows
+    vec2 q = uv * vec2(6.0, 8.0);
+    q.x += mod(floor(q.y), 2.0) * 0.5;
+    vec2 id = mod(floor(q), vec2(6.0, 8.0)), f = fract(q);
+    float edge = min(min(f.x, 1.0 - f.x) * 1.7, min(f.y, 1.0 - f.y));
+    float seam = smoothstep(0.02, 0.09, edge);
+    vec2 rv = abs(f - 0.5) - vec2(0.38, 0.34);
+    float rivet = 1.0 - smoothstep(0.03, 0.07, length(rv * vec2(1.6, 1.0)));
+    float k = h1(id + 3.0, vec2(6.0, 8.0));
+    float brushed = fbm(vec2(uv.x * 60.0, uv.y * 6.0), vec2(60.0, 6.0));
+    float h = seam * 0.34 + rivet * 0.30 + k * 0.24 + brushed * 0.20 + fbm(uv * 12.0, vec2(12.0)) * 0.12;
+    float r = length((f - 0.5) * vec2(1.7, 1.0));
+    float glass = (1.0 - smoothstep(0.17, 0.21, r)) * step(0.80, k);
+    float rim = smoothstep(0.20, 0.23, r) * (1.0 - smoothstep(0.26, 0.30, r)) * step(0.80, k);
+    return vec2(h + rim * 0.4 - glass * 0.3, glass);
+  }
+#elif STYLE == 3
+  vec2 styled(vec2 uv) {   // fractured ice: flat faces, bright breaks
+    float id, id2;
+    vec2 w = vec2(fbm(uv * 3.0, vec2(3.0)), fbm(uv * 3.0 + 9.0, vec2(3.0))) - 0.5;
+    vec2 p = uv * vec2(7.0, 4.0) + w * 0.7;
+    vec2 a = cell(p, vec2(7.0, 4.0), id);
+    vec2 b = cell(uv * vec2(17.0, 11.0) + w, vec2(17.0, 11.0), id2);
+    vec2 f = fract(p) - 0.5;
+    float face = dot(f, vec2(id - 0.5, fract(id * 7.3) - 0.5)) * 1.1;
+    float h = 0.55 + face + (id - 0.5) * 0.5 + fract(id2 * 5.1) * 0.20 + fbm(uv * 30.0, vec2(30.0)) * 0.10 + (1.0 - smoothstep(0.0, 0.05, a.y)) * 0.35;
+    float crack = (1.0 - smoothstep(0.0, 0.035, a.y)) * step(0.35, id);
+    return vec2(h, crack);
+  }
+#elif STYLE == 4
+  vec2 styled(vec2 uv) {   // machined panels and lit conduits
+    vec2 q = uv * vec2(8.0, 6.0);
+    vec2 id = mod(floor(q), vec2(8.0, 6.0)), f = fract(q);
+    float k = h1(id + 5.0, vec2(8.0, 6.0));
+    float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+    float groove = smoothstep(0.02, 0.10, edge);
+    float inner = smoothstep(0.17, 0.21, edge) * step(0.5, k);
+    float fins = step(0.5, fract(f.y * 6.0)) * step(k, 0.25) * step(0.18, edge);
+    float h = groove * 0.34 + inner * 0.22 + fins * 0.20 + k * 0.20 + fbm(uv * 20.0, vec2(20.0)) * 0.10;
+    float line = (1.0 - smoothstep(0.015, 0.045, abs(f.x - 0.5))) * step(0.68, h1(vec2(id.x, 2.0), vec2(8.0, 6.0)));
+    float dash = line * step(0.22, fract(f.y * 3.0));
+    float node = (1.0 - smoothstep(0.06, 0.09, length(f - 0.5))) * step(0.90, k);
+    return vec2(h, max(dash, node));
+  }
+#endif
+
   float height(vec2 uv) {
     vec2 w = vec2(fbm(uv * 4.0, vec2(4.0)), fbm(uv * 4.0 + 9.0, vec2(4.0))) - 0.5;
     // beds of stone, each standing proud of its neighbour by its own amount
@@ -314,11 +389,21 @@ export const BAKE_FRAG = /* glsl */ `
   }
   void main() {
     float e = 1.0 / 420.0;
+#ifdef STYLE
+    vec2 s = styled(vUv);
+    float h = s.x;
+    float dx = styled(vUv + vec2(e, 0.0)).x - h, dy = styled(vUv + vec2(0.0, e)).x - h;
+    float tone = clamp(0.05 + h * 0.56 + (fbm(vUv * 8.0 + 3.0, vec2(8.0)) - 0.5) * 0.3, 0.0, 1.0);
+    float wet = smoothstep(0.42, 0.72, fbm(vUv * vec2(6.0, 2.0) + 5.0, vec2(6.0, 2.0)));
+    float a = s.y > 0.01 ? 0.5 + 0.5 * clamp(s.y, 0.0, 1.0) : 0.1 + 0.4 * wet;
+    gl_FragColor = vec4(0.5 - clamp(dx * 4.2, -0.5, 0.5), 0.5 - clamp(dy * 4.2, -0.5, 0.5), tone, a);
+#else
     float h = height(vUv);
     float dx = height(vUv + vec2(e, 0.0)) - h, dy = height(vUv + vec2(0.0, e)) - h;
     float tone = clamp(0.02 + h * 0.60 + (fbm(vUv * 8.0 + 3.0, vec2(8.0)) - 0.5) * 0.5, 0.0, 1.0);
     float wet = smoothstep(0.42, 0.72, fbm(vUv * vec2(6.0, 2.0) + 5.0, vec2(6.0, 2.0)));
     gl_FragColor = vec4(0.5 - clamp(dx * 4.2, -0.5, 0.5), 0.5 - clamp(dy * 4.2, -0.5, 0.5), tone, 0.25 + 0.75 * wet);
+#endif
   }
 `;
 

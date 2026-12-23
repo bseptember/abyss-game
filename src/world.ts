@@ -4,19 +4,18 @@
 import * as THREE from 'three';
 import * as S from './shaders';
 import { CAP, LETTERS } from './title-shapes';
+import { Mesh3, TAU, rnd } from './mesh';
+import { OBSTACLE_VERT, obstacleGeometry } from './obstacles';
+import { CLASSIC, PLAYER_AHEAD, poseOf, type Gate, type Kind } from './rules';
+import { SHAPES, type SkinShape } from './skins';
+import { SECTION, THEMES, dressing, wall, type Theme } from './themes';
+import type { LevelId, SkinId } from './progress';
 
-const TAU = Math.PI * 2;
-const SECTION = 40;            // length of one stretch of rock between two frames
 const SECTIONS = 8;
-const ROCK_R = 11.5;
 export const VIEW_FAR = 330;
 
 type Uniforms = Record<string, { value: any }>;
 
-export interface GateView {
-  z: number; gapAngle: number; gapSize: number;
-  active: boolean; passed: boolean; flashTimer: number;
-}
 
 export interface Frame {
   dt: number; time: number;
@@ -30,100 +29,12 @@ export interface Frame {
   depth: number;                          // picks the kind of rock
   lamp: number;                           // 0 dark .. 1 full
   lampX: number; lampY: number; lampZ: number;
-  gates: GateView[];
+  gates: Gate[];
   heat: number;                           // overall heat of closed bars
-  hitGate: GateView | null;               // the gate that broke you stays white hot
+  hitGate: Gate | null;                   // the gate that broke you stays white hot
+  preview: boolean;                       // the craft is being chosen: held up close and turned about
   title: number;                          // 1 title letters in place .. 0 gone past the camera
 }
-
-// ─── What the rock is like, by depth ───────────────────────
-
-interface Stratum {
-  d: number; a: number[]; b: number[]; c: number[]; reach: number;
-  rock: number[]; wet: number; relief: number; frames: number; silt: number;
-}
-const STRATA: Stratum[] = [
-  // cut rock, steel frames, work lamps
-  { d: 0, a: [0.008, 0.015, 0.019], b: [0.045, 0.088, 0.098], c: [0.66, 0.80, 0.79], reach: 58, rock: [0.52, 0.58, 0.58], wet: 0.35, relief: 2.4, frames: 1, silt: 0.55 },
-  // wet, green-black; nobody maintains this any more
-  { d: 500, a: [0.005, 0.016, 0.015], b: [0.022, 0.074, 0.066], c: [0.45, 0.68, 0.60], reach: 58, rock: [0.34, 0.44, 0.40], wet: 0.95, relief: 2.8, frames: 0.55, silt: 0.8 },
-  // ice
-  { d: 1000, a: [0.018, 0.034, 0.050], b: [0.100, 0.165, 0.215], c: [0.74, 0.85, 0.94], reach: 66, rock: [0.74, 0.92, 1.04], wet: 1.1, relief: 1.7, frames: 0, silt: 0.45 },
-  // black glass
-  { d: 2000, a: [0.004, 0.006, 0.010], b: [0.018, 0.028, 0.044], c: [0.38, 0.47, 0.58], reach: 60, rock: [0.10, 0.13, 0.16], wet: 2.6, relief: 3.2, frames: 0, silt: 0.35 },
-  // whiteout
-  { d: 3500, a: [0.085, 0.098, 0.096], b: [0.290, 0.325, 0.315], c: [0.88, 0.92, 0.89], reach: 48, rock: [0.62, 0.64, 0.60], wet: 0.2, relief: 2.2, frames: 0, silt: 1.0 },
-  // past the light
-  { d: 5000, a: [0.003, 0.004, 0.005], b: [0.010, 0.016, 0.018], c: [0.26, 0.33, 0.34], reach: 66, rock: [0.36, 0.38, 0.39], wet: 1.2, relief: 3.4, frames: 0, silt: 0.5 },
-];
-const STRATUM_BLEND = 130;
-
-// ─── Small mesh builder ────────────────────────────────────
-
-class Mesh3 {
-  pos: number[] = []; nor: number[] = []; g: number[] = []; idx: number[] = [];
-  quad(p: number[][], n: number[][], g: number[][]) {
-    const b = this.pos.length / 3;
-    for (let i = 0; i < 4; i++) { this.pos.push(...p[i]); this.nor.push(...n[i]); this.g.push(...g[i]); }
-    this.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-  }
-  flat(p: number[][], g: number[]) {
-    const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]];
-    const v = [p[3][0] - p[0][0], p[3][1] - p[0][1], p[3][2] - p[0][2]];
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const l = Math.hypot(n[0], n[1], n[2]) || 1;
-    const q = [n[0] / l, n[1] / l, n[2] / l];
-    this.quad(p, [q, q, q, q], [g, g, g, g]);
-  }
-  /** Box between two corners. */
-  box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, g: number[]) {
-    this.flat([[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]], g);
-    this.flat([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], g);
-    this.flat([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], g);
-    this.flat([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], g);
-    this.flat([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], g);
-    this.flat([[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]], g);
-  }
-  /** Sweep a profile of (radius, z) points round the axis. Outside is to the left of travel along +z. */
-  lathe(profile: [number, number, number[]][], seg: number) {
-    for (let k = 0; k + 1 < profile.length; k++) {
-      const [r0, z0, g0] = profile[k], [r1, z1, g1] = profile[k + 1];
-      const l = Math.hypot(r1 - r0, z1 - z0) || 1;
-      const nr = (z1 - z0) / l, nz = -(r1 - r0) / l;
-      for (let i = 0; i < seg; i++) {
-        const a = (i / seg) * TAU, b = ((i + 1) / seg) * TAU;
-        const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
-        this.quad(
-          [[r0 * ca, r0 * sa, z0], [r0 * cb, r0 * sb, z0], [r1 * cb, r1 * sb, z1], [r1 * ca, r1 * sa, z1]],
-          [[nr * ca, nr * sa, nz], [nr * cb, nr * sb, nz], [nr * cb, nr * sb, nz], [nr * ca, nr * sa, nz]],
-          [g0, g0, g1, g1],
-        );
-      }
-    }
-  }
-  turn(from: number, a: number) {       // rotate vertices added since `from` about z
-    const c = Math.cos(a), s = Math.sin(a);
-    for (const arr of [this.pos, this.nor]) {
-      for (let i = from * 3; i < arr.length; i += 3) {
-        const x = arr[i], y = arr[i + 1];
-        arr[i] = x * c - y * s; arr[i + 1] = x * s + y * c;
-      }
-    }
-  }
-  get count() { return this.pos.length / 3; }
-  build(into: THREE.BufferGeometry = new THREE.BufferGeometry()) {
-    into.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    into.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    into.setAttribute('aG', new THREE.Float32BufferAttribute(this.g, 3));
-    into.setIndex(this.idx);
-    return into;
-  }
-}
-
-const rnd = (seed: number) => {        // fixed seed: the rock is the same on every visit
-  let s = seed >>> 0;
-  return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-};
 
 interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number }
 interface Shard { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; s: number }
@@ -146,8 +57,21 @@ export class World {
   private beamB!: THREE.InstancedBufferAttribute;
   private ship = new THREE.Group();
   private shipMat!: THREE.ShaderMaterial;
+  private shipMoves: ((t: number) => void)[] = [];
+  private skin!: SkinShape;
+  private skinId: SkinId | null = null;
+  private level: LevelId = 'shaft';
+  private theme: Theme = THEMES.shaft;
+  private rock: THREE.Mesh | null = null;
+  private dress: THREE.Mesh | null = null;
+  private dressLights: [number, number, number][] = [];
+  private dressSpin = 0;
+  private dressSize = 1;
+  private obstacles = new Map<Kind, THREE.Mesh>();
+  private bakeMats = new Map<number, THREE.ShaderMaterial>();
   private ribbon!: THREE.Mesh;
   private ribbonPos!: Float32Array;
+  private ribbonStrength = { value: 1 };
   private history: number[] = [];        // x, y, run distance, bank: newest first
   private glowGeo!: THREE.InstancedBufferGeometry;
   private glowS!: THREE.InstancedBufferAttribute;
@@ -165,15 +89,18 @@ export class World {
   private paintMark = -1;
   private pipes!: THREE.Mesh;
   private frameAmount = 1;
-  private seen: GateView[] = [];
+  private seen: Gate[] = [];
   private m4 = new THREE.Matrix4();
   private quat = new THREE.Quaternion();
   private v1 = new THREE.Vector3();
   private v2 = new THREE.Vector3();
 
+  private gatePool: number;
+
   constructor(private renderer: THREE.WebGLRenderer, private lite: boolean, gatePool: number) {
+    this.gatePool = gatePool;
     const v3 = (a: number[]) => ({ value: new THREE.Vector3(a[0], a[1], a[2]) });
-    const s = STRATA[0];
+    const s = THEMES.shaft.strata[0];
     this.u = {
       uFogA: v3(s.a), uFogB: v3(s.b), uFogC: v3(s.c), uFogK: { value: 1 / s.reach },
       uRock: { value: null }, uRockCol: v3(s.rock), uWet: { value: s.wet }, uRelief: { value: s.relief },
@@ -181,6 +108,7 @@ export class World {
       uColdCol: v3([0.80, 0.95, 0.96]),
       uGate0: { value: new THREE.Vector4(-99, 0, 0, 0) }, uGate1: { value: new THREE.Vector4(-99, 0, 0, 0) },
       uScroll: { value: 0 }, uStreak: { value: 1 }, uSilt: { value: 1 },
+      uEmit: v3([0, 0, 0]), uSiltCol: v3([0.80, 0.95, 0.96]), uSwirl: { value: 0 },
     };
     this.bakeRock();
     this.buildRock();
@@ -191,6 +119,7 @@ export class World {
     this.buildBottom();
     this.buildShip();
     this.buildRibbon();
+    this.setSkin('lamp');
     this.buildSilt();
     this.buildGlows();
     this.buildShards();
@@ -231,8 +160,12 @@ export class World {
         anisotropy: Math.min(this.lite ? 2 : 8, this.renderer.capabilities.getMaxAnisotropy()),
       });
     }
-    const sc = new THREE.Scene();
-    const mat = new THREE.ShaderMaterial({ vertexShader: S.BAKE_VERT, fragmentShader: S.BAKE_FRAG, depthTest: false });
+    const sc = new THREE.Scene(), style = this.theme.style;
+    let mat = this.bakeMats.get(style);
+    if (!mat) {
+      mat = new THREE.ShaderMaterial({ vertexShader: S.BAKE_VERT, fragmentShader: S.BAKE_FRAG, depthTest: false, defines: style ? { STYLE: style } : {} });
+      this.bakeMats.set(style, mat);
+    }
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
     quad.frustumCulled = false;
     sc.add(quad);
@@ -240,30 +173,18 @@ export class World {
     this.renderer.render(sc, this.camera);
     this.renderer.setRenderTarget(null);
     quad.geometry.dispose();
-    mat.dispose();
     this.u.uRock.value = this.rockTarget.texture;
   }
 
+  /** One stretch of wall, in the current level's shape. */
   private buildRock() {
-    // One stretch of bored rock: ledges and slabs that lean into the shaft.
-    const R = rnd(7), A = this.lite ? 40 : 72, L = this.lite ? 20 : 40;
-    const slab: number[][] = [];
-    for (let k = 0; k < 9; k++) slab.push(Array.from({ length: 11 }, () => R()));
-    const sm = (x: number) => { const t = Math.min(1, Math.max(0, (x - 0.32) / 0.36)); return t * t * (3 - 2 * t); };
-    const at = (x: number, y: number) => slab[((y % 9) + 9) % 9][((x % 11) + 11) % 11];
-    const bump = (a: number, z: number) => {
-      const u = (a / TAU) * 11, v = (z / SECTION) * 8;
-      const i = Math.floor(u), j = Math.floor(v), f = sm(u - i), g = sm(v - j);
-      const x0 = at(i, j) + (at(i + 1, j) - at(i, j)) * f, x1 = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * f;
-      return x0 + (x1 - x0) * g;
-    };
+    const shape = wall(this.level, this.lite), A = shape.around, L = shape.along;
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let j = 0; j <= L; j++) {
       const z = (j / L) * SECTION;
-      const ends = Math.min(1, Math.min(j, L - j) / (L * 0.1));
       for (let i = 0; i <= A; i++) {
         const a = (i / A) * TAU;
-        const r = Math.max(10.9, ROCK_R + ends * (bump(i === A ? 0 : a, z) - 0.28) * 3.4);
+        const r = shape.radius(i === A ? 0 : i, j === L ? 0 : j, i === A ? 0 : a, j === L ? 0 : z);
         pos.push(Math.cos(a) * r, Math.sin(a) * r, z);
         uv.push((i / A) * 4, z / 18);
       }
@@ -272,46 +193,90 @@ export class World {
       const b = j * (A + 1) + i;
       idx.push(b, b + 1, b + A + 2, b, b + A + 2, b + A + 1);
     }
-    const base = new THREE.BufferGeometry();
+    let base = new THREE.BufferGeometry();
     base.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    base.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     base.setIndex(idx);
+    if (shape.flat) base = base.toNonIndexed();          // hard faces: plates and broken ice
     base.computeVertexNormals();
-    const n = base.getAttribute('normal') as THREE.BufferAttribute;
-    for (let j = 0; j <= L; j++) {          // close the seam
+    const p = base.getAttribute('position'), n = base.getAttribute('normal') as THREE.BufferAttribute;
+    if (!shape.flat) for (let j = 0; j <= L; j++) {      // close the seam
       const a = j * (A + 1), b = a + A;
       const x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z) || 1;
       n.setXYZ(a, x / l, y / l, z / l);
       n.setXYZ(b, x / l, y / l, z / l);
     }
-    if (n.getX(0) * pos[0] + n.getY(0) * pos[1] > 0) {   // make every normal face the axis
+    if (n.getX(0) * p.getX(0) + n.getY(0) * p.getY(0) > 0) {   // make every normal face the axis
       for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
     }
     const geo = new THREE.InstancedBufferGeometry();
-    geo.setAttribute('position', base.getAttribute('position'));
+    geo.setAttribute('position', p);
     geo.setAttribute('normal', n);
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setIndex(idx);
-    this.sections = new THREE.InstancedBufferAttribute(new Float32Array((SECTIONS + 1) * 2), 2);
+    geo.setAttribute('uv', base.getAttribute('uv'));
+    geo.setIndex(base.getIndex());
+    if (!this.sections) this.sections = new THREE.InstancedBufferAttribute(new Float32Array((SECTIONS + 1) * 2), 2);
     geo.setAttribute('iW', this.sections);
     geo.instanceCount = SECTIONS + 1;
-    this.add(geo, this.mat(S.ROCK_VERT, S.ROCK_FRAG, { side: THREE.DoubleSide }), 2);
+    if (this.rock) { this.rock.geometry.dispose(); this.rock.geometry = geo; return; }
+    this.rock = this.add(geo, this.mat(S.ROCK_VERT, S.ROCK_FRAG, { side: THREE.DoubleSide }), 2);
   }
 
+  /** What stands at every joint: steel ring beams in The Shaft, something of its own elsewhere. */
   private buildFrames() {
-    // Steel ring beam at every joint, with plates across it.
-    const m = new Mesh3();
-    const d = [0.75, 0, 0], l = [1, 0, 0];
-    m.lathe([[12.6, 0.9, d], [10.75, 0.9, l], [10.75, 0.6, l], [11.25, 0.6, d], [11.25, -0.6, d], [10.75, -0.6, l], [10.75, -0.9, l], [12.6, -0.9, d]], this.lite ? 40 : 64);
-    for (let i = 0; i < 10; i++) {
-      const f = m.count;
-      m.box(10.55, -0.35, -1.0, 11.6, 0.35, 1.0, [0.85, 0, 0]);
-      m.turn(f, (i / 10) * TAU + 0.2);
+    let m = new Mesh3();
+    this.dressLights = [];
+    this.dressSpin = 0;
+    this.dressSize = 1.5;
+    if (this.level === 'shaft') {
+      // Steel ring beam at every joint, with plates across it.
+      const d = [0.75, 0, 0], l = [1, 0, 0];
+      m.lathe([[12.6, 0.9, d], [10.75, 0.9, l], [10.75, 0.6, l], [11.25, 0.6, d], [11.25, -0.6, d], [10.75, -0.6, l], [10.75, -0.9, l], [12.6, -0.9, d]], this.lite ? 40 : 64);
+      for (let i = 0; i < 10; i++) {
+        const f = m.count;
+        m.box(10.55, -0.35, -1.0, 11.6, 0.35, 1.0, [0.85, 0, 0]);
+        m.turn(f, (i / 10) * TAU + 0.2);
+      }
+      for (let j = 0; j < 3; j++) this.dressLights.push([0.52 + (j * TAU) / 3, 10.3, -1.1]);
+    } else {
+      const d = dressing(this.level, this.lite);
+      m = d.mesh;
+      this.dressLights = d.lights;
+      this.dressSpin = d.spin;
+      this.dressSize = d.size;
     }
     const geo = m.build(new THREE.InstancedBufferGeometry()) as THREE.InstancedBufferGeometry;
-    this.frames = new THREE.InstancedBufferAttribute(new Float32Array((SECTIONS + 1) * 3), 3);
+    if (!this.frames) this.frames = new THREE.InstancedBufferAttribute(new Float32Array((SECTIONS + 1) * 3), 3);
     geo.setAttribute('iW', this.frames);
     geo.instanceCount = SECTIONS + 1;
-    this.add(geo, this.steel({}, { SECTIONS: '1' }), 1);
+    if (this.dress) { this.dress.geometry.dispose(); this.dress.geometry = geo; return; }
+    this.dress = this.add(geo, this.steel({}, { SECTIONS: '1' }), 1);
+  }
+
+  private obstacle(kind: Kind) {
+    let m = this.obstacles.get(kind);
+    if (!m) {
+      m = this.add(obstacleGeometry(kind, this.lite, this.gatePool), this.mat(OBSTACLE_VERT, S.GATE_FRAG, { side: THREE.DoubleSide, defines: { KIND: kind } }), 0);
+      this.obstacles.set(kind, m);
+    }
+    return m;
+  }
+
+  setLevel(id: LevelId) {
+    if (id === this.level) return;
+    this.level = id;
+    const t = this.theme = THEMES[id], u = this.u;
+    u.uSteel.value.fromArray(t.steel);
+    u.uColdCol.value.fromArray(t.cold);
+    u.uEmit.value.fromArray(t.emit);
+    u.uSiltCol.value.fromArray(t.silt);
+    u.uSwirl.value = t.swirl;
+    this.bakeRock();
+    this.buildRock();
+    this.buildFrames();
+    if (t.special !== CLASSIC) this.obstacle(t.special);     // built now, not in mid-fall
+    this.paintMark = -1;
+    this.paint.visible = false;
+    this.reset();
   }
 
   private buildPipes() {
@@ -441,36 +406,38 @@ export class World {
   }
 
   private buildShip() {
-    // Seen from behind for the whole game, so the back is the front: a dark hull,
-    // three swept fins, a pale engine ring and lit fin tips that show the bank.
-    const m = new Mesh3();
-    const hull = [1, 0, 0], edge = [1.5, 0, 0];
-    m.lathe([[0.16, -0.78, [0.2, 1.1, 0]], [0.20, -0.95, [0.6, 0.55, 0]], [0.30, -0.95, edge], [0.36, -0.6, hull], [0.40, 0.0, hull], [0.30, 0.8, hull], [0.12, 1.5, edge], [0.0, 1.75, edge]], 10);
-    m.lathe([[0.0, -0.74, [0, 1.5, 0]], [0.17, -0.78, [0, 0.9, 0]]], 10);
-    for (let k = 0; k < 3; k++) {
-      const f = m.count, t = 0.05;
-      const A = [0.32, 0.75], B = [0.95, -0.35], C = [1.0, -1.15], D = [0.34, -0.7];   // (out, z)
-      for (const s of [-t, t]) {
-        const p = [[A[0], s, A[1]], [B[0], s * 0.4, B[1]], [C[0], s * 0.4, C[1]], [D[0], s, D[1]]];
-        m.flat(s > 0 ? p : p.reverse(), [1.15, 0, 0]);
-      }
-      m.flat([[D[0], -t * 1.4, D[1]], [D[0], t * 1.4, D[1]], [C[0], t, C[1]], [C[0], -t, C[1]]], [0.8, 0.28, 0]);
-      m.box(0.93, -0.055, -1.22, 1.04, 0.055, -0.3, [0.6, 1.0, 0]);
-      m.turn(f, Math.PI / 2 + (k * TAU) / 3);
-    }
-    this.shipMat = this.steel({ uSteel: { value: new THREE.Vector3(0.42, 0.50, 0.52) }, uKey: { value: new THREE.Vector3(0.25, 0.75, -0.6) }, uFogMul: { value: 0.35 } });
-    const hullMesh = new THREE.Mesh(m.build(), this.shipMat);
-    hullMesh.frustumCulled = false;
-    this.ship.add(hullMesh);
+    this.shipMat = this.steel({
+      uSteel: { value: new THREE.Vector3() }, uColdCol: { value: new THREE.Vector3() },
+      uKey: { value: new THREE.Vector3(0.25, 0.75, -0.6) }, uFogMul: { value: 0.35 },
+    });
     this.scene.add(this.ship);
   }
 
+  setSkin(id: SkinId) {
+    if (id === this.skinId) return;
+    this.skinId = id;
+    for (const o of this.ship.children.slice()) { this.ship.remove(o); (o as THREE.Mesh).geometry.dispose(); }
+    const shape = this.skin = SHAPES[id]();
+    this.shipMoves = [];
+    this.shipMat.uniforms.uSteel.value.fromArray(shape.steel);
+    for (const part of shape.parts) {
+      const mesh = new THREE.Mesh(part.mesh.build(), this.shipMat);
+      mesh.frustumCulled = false;
+      if (part.pivot) mesh.position.fromArray(part.pivot);
+      if (part.move) { const move = part.move; this.shipMoves.push((t) => move(mesh, t)); }
+      this.ship.add(mesh);
+    }
+    this.ribbonStrength.value = shape.trail.strength;
+    this.history.length = 0;
+  }
+
   private readonly RIB = 22;
+  private readonly RIBBONS = 4;
   private buildRibbon() {
-    const n = this.RIB * 2 * 3;                        // one ribbon per fin tip
+    const n = this.RIB * 2 * this.RIBBONS;                        // one ribbon per trailing point
     this.ribbonPos = new Float32Array(n * 3);
     const al = new Float32Array(n), idx: number[] = [];
-    for (let k = 0; k < 3; k++) for (let i = 0; i < this.RIB; i++) {
+    for (let k = 0; k < this.RIBBONS; k++) for (let i = 0; i < this.RIB; i++) {
       const b = (k * this.RIB + i) * 2;
       al[b] = al[b + 1] = Math.pow(1 - i / (this.RIB - 1), 1.6);
       if (i < this.RIB - 1) idx.push(b, b + 1, b + 3, b, b + 3, b + 2);
@@ -481,8 +448,9 @@ export class World {
     geo.setIndex(idx);
     this.ribbon = this.add(geo, this.mat(
       `attribute float aA; varying float vA; void main(){ vA = aA * smoothstep(1.5, 5.0, position.z - cameraPosition.z); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
-      `uniform vec3 uColdCol; varying float vA; void main(){ gl_FragColor = vec4(uColdCol * vA * 0.5, 1.0); }`,
-      { side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 11);
+      `uniform vec3 uTrail; uniform float uStrength; varying float vA; void main(){ gl_FragColor = vec4(uTrail * vA * 0.5 * uStrength, 1.0); }`,
+      { side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false },
+      { uTrail: { value: new THREE.Vector3() }, uStrength: this.ribbonStrength }), 11);
   }
 
   private buildSilt() {
@@ -633,10 +601,11 @@ export class World {
   // ─── Per frame ───────────────────────
 
   private applyStrata(depth: number) {
+    const strata = this.theme.strata;
     let i = 0;
-    while (i + 1 < STRATA.length && depth >= STRATA[i + 1].d) i++;
-    const cur = STRATA[i], prev = STRATA[Math.max(0, i - 1)];
-    let t = i === 0 ? 1 : Math.min(1, (depth - cur.d) / STRATUM_BLEND);
+    while (i + 1 < strata.length && depth >= strata[i + 1].d) i++;
+    const cur = strata[i], prev = strata[Math.max(0, i - 1)];
+    let t = i === 0 ? 1 : Math.min(1, (depth - cur.d) / 130);
     t = t * t * (3 - 2 * t);
     const mix = (a: number, b: number) => a + (b - a) * t;
     const set = (k: string, a: number[], b: number[]) => this.u[k].value.set(mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2]));
@@ -665,7 +634,7 @@ export class World {
     u.uLampI.value = f.lamp;
     u.uLamp.value.set(f.lampX, f.lampY, f.lampZ);
     u.uScroll.value = sz % 120;
-    u.uStreak.value = 0.12 + f.speed * 0.020;
+    u.uStreak.value = (0.12 + f.speed * 0.020) * this.theme.streak;
     this.glowN = 0;
 
     const cam = this.camera;
@@ -675,28 +644,31 @@ export class World {
     if (Math.abs(cam.fov - f.fov) > 0.01) { cam.fov = f.fov; cam.updateProjectionMatrix(); }
 
     // rock, frames and their lamps
-    const first = Math.floor((sz - 26) / SECTION), on = this.frameAmount;
+    const first = Math.floor((sz - 26) / SECTION), on = this.frameAmount, shaft = this.level === 'shaft';
+    const lamp = this.theme.lamp;
     for (let i = 0; i <= SECTIONS; i++) {
       const k = first + i, z = k * SECTION - sz;
-      const turn = ((Math.imul(k, 2654435761) >>> 8) % 628) / 100;
-      this.sections.setXY(i, z, turn);
+      let turn = ((Math.imul(k, 2654435761) >>> 8) % 628) / 100;
+      this.sections.setXY(i, z, this.level === 'brass' || this.level === 'reactor' ? 0 : turn);
       const keep = on > 0.98 || (((k * 7 + 3) % 10) + 10) % 10 / 10 < on;
-      this.frames.setXYZ(i, z, turn * 0.3, keep ? 1 : 1.22);       // an absent frame sits inside the rock
-      if (keep && on > 0.1) for (let j = 0; j < 3; j++) {
+      turn = turn * 0.3 + (k % 2 ? 1 : -1) * this.dressSpin * f.time;
+      this.frames.setXYZ(i, z, turn, keep ? 1 : 1.22);       // an absent frame sits inside the rock
+      if (keep && on > 0.1) for (let j = 0; j < this.dressLights.length; j++) {
         if (on < 0.98 && (k + j) % 3) continue;                    // below the working levels most lamps are dead
-        const a = turn * 0.3 + 0.52 + (j * TAU) / 3;
-        this.glow(Math.cos(a) * 10.3, Math.sin(a) * 10.3, z - 1.1, 1.5, 0.62, 0.78, 0.80);
+        const [at, r, dz] = this.dressLights[j], a = turn + at;
+        this.glow(Math.cos(a) * r, Math.sin(a) * r, z + dz, this.dressSize, lamp[0], lamp[1], lamp[2]);
       }
     }
     this.sections.needsUpdate = this.frames.needsUpdate = true;
-    this.pipes.visible = on > 0.3;
+    this.pipes.visible = shaft && on > 0.3;
 
-    // bulkheads, nearest first so hidden parts are never shaded
+    // bulkheads and obstacles, nearest first so hidden parts are never shaded
     const seen = this.seen;
     seen.length = 0;
     for (const g of f.gates) if (g.active && g.z - cz > -f.camBack - 2 && g.z - cz < VIEW_FAR - 20) seen.push(g);
     seen.sort((a, b) => a.z - b.z);
-    let beams = 0, near = 0;
+    let beams = 0, near = 0, plain = 0;
+    const counts = new Map<Kind, number>();
     u.uGate0.value.set(-99, 0, 0, 0);
     u.uGate1.value.set(-99, 0, 0, 0);
     for (let i = 0; i < seen.length; i++) {
@@ -704,18 +676,34 @@ export class World {
       let heat = f.heat, cold = 1, flare = 0;
       if (g.passed) { const t = Math.max(g.flashTimer / 0.3, 0); heat *= 0.12 + 0.35 * t; cold = 0.8 + t * 0.9; flare = t * 0.14; }
       if (g === f.hitGate) { heat = 1.35; cold = 0.15; }
-      this.gateA.setXYZW(i, z, g.gapAngle, g.gapSize / 2, heat);
-      this.gateB.setXY(i, cold, flare);
-      if (near < 2 && z > -6) (near++ ? u.uGate1 : u.uGate0).value.set(z, g.gapAngle, Math.cos(g.gapSize / 2), heat);
-      if (beams < (this.lite ? 2 : 4) && z > 0 && z < 130) {
-        this.beamA.setXYZW(beams, z, g.gapAngle, g.gapSize / 2, 0);
-        this.beamB.setXY(beams, cold * (0.55 + 0.45 * f.heat), 0);
-        beams++;
+      if (g.kind === CLASSIC) {
+        this.gateA.setXYZW(plain, z, g.gapAngle, g.gapSize / 2, heat);
+        this.gateB.setXY(plain, cold, flare);
+        plain++;
+        if (near < 2 && z > -6) (near++ ? u.uGate1 : u.uGate0).value.set(z, g.gapAngle, Math.cos(g.gapSize / 2), heat);
+        if (beams < (this.lite ? 2 : 4) && z > 0 && z < 130) {
+          this.beamA.setXYZW(beams, z, g.gapAngle, g.gapSize / 2, 0);
+          this.beamB.setXY(beams, cold * (0.55 + 0.45 * f.heat), 0);
+          beams++;
+        }
+      } else {
+        const geo = this.obstacle(g.kind).geometry as THREE.InstancedBufferGeometry;
+        const n = counts.get(g.kind) || 0, pose = poseOf(g, z - PLAYER_AHEAD);
+        (geo.getAttribute('iA') as THREE.InstancedBufferAttribute).setXYZW(n, z, pose.a, pose.b, pose.c);
+        (geo.getAttribute('iB') as THREE.InstancedBufferAttribute).setXY(n, heat, cold + flare * 3);
+        counts.set(g.kind, n + 1);
+        if (near < 2 && z > -6) (near++ ? u.uGate1 : u.uGate0).value.set(z, 0, 2, heat * 0.45);
       }
     }
-    this.gateGeo.instanceCount = seen.length;
+    this.gateGeo.instanceCount = plain;
     this.beamGeo.instanceCount = beams;
     this.gateA.needsUpdate = this.gateB.needsUpdate = this.beamA.needsUpdate = this.beamB.needsUpdate = true;
+    for (const [kind, mesh] of this.obstacles) {
+      const geo = mesh.geometry as THREE.InstancedBufferGeometry, n = counts.get(kind) || 0;
+      geo.instanceCount = n;
+      mesh.visible = n > 0;
+      geo.getAttribute('iA').needsUpdate = geo.getAttribute('iB').needsUpdate = true;
+    }
 
     this.updateShip(f);
     this.updateSparks(f);
@@ -734,19 +722,26 @@ export class World {
     this.ship.visible = f.shipVisible;
     this.ribbon.visible = f.shipVisible && f.thrust > 0;
     if (!f.shipVisible) { this.history.length = 0; return; }
-    const z = 12 - f.shipLag * 11, y = f.playerY - f.shipLag * 2.4;
+    const skin = this.skin, t = f.time;
+    const z = f.preview ? 5.6 : 12 - f.shipLag * 11, y = f.playerY - f.shipLag * 2.4;
     this.ship.position.set(f.playerX, y, z);
-    this.ship.rotation.set(f.pitch, 0, f.bank);
+    this.ship.rotation.set(f.pitch, f.preview ? Math.sin(t * 0.7) * 0.95 : 0, f.bank);
+    for (const move of this.shipMoves) move(t);
     this.shipMat.uniforms.uGlow.value = 0.85 + f.thrust * 0.35;
-    const p = 0.9 + Math.sin(f.time * 31) * 0.06;
-    this.glow(f.playerX, y, z - 1.0, (1.5 + f.thrust * 0.9) * p, 0.42, 0.56, 0.58);
+    const cold = this.u.uColdCol.value;
+    this.shipMat.uniforms.uColdCol.value.copy(cold);
+    if (skin.accent) this.shipMat.uniforms.uColdCol.value.fromArray(skin.accent);
+    const trail = (this.ribbon.material as THREE.ShaderMaterial).uniforms.uTrail.value as THREE.Vector3;
+    if (skin.trail.colour) trail.fromArray(skin.trail.colour); else trail.copy(cold);
+    const p = 0.9 + Math.sin(f.time * 31) * 0.06, [r, g, b] = skin.glow;
+    if (!f.preview) this.glow(f.playerX, y, z - 1.0, (1.5 + f.thrust * 0.9) * p, r, g, b);
 
-    // Ribbons: the last moments of each fin tip, laid out behind the craft.
+    // Ribbons: the last moments of each trailing point, laid out behind the craft.
     const h = this.history, wz = f.cameraZ + z;
     if (f.dt > 0) h.unshift(f.playerX, y, wz, f.bank);
     if (h.length > 4 * 64) h.length = 4 * 64;
-    const len = Math.max(1.2, f.speed * (0.16 + f.thrust * 0.02));   // seconds of trail, whatever the frame rate
-    const pos = this.ribbonPos;
+    const len = Math.max(1.2, f.speed * (0.16 + f.thrust * 0.02)) * skin.trail.length;   // seconds of trail, whatever the frame rate
+    const pos = this.ribbonPos, now = skin.trail.at(t);
     let hi = 0;
     for (let i = 0; i < this.RIB; i++) {
       const want = wz - (i / (this.RIB - 1)) * len;
@@ -759,11 +754,17 @@ export class World {
         y += (h[hi + 5] - y) * t;
         b += (h[hi + 7] - b) * t;
       }
-      const zz = want - f.cameraZ - 1.15, w = 0.05 * (1 - i / this.RIB);
-      for (let k = 0; k < 3; k++) {
-        const a = Math.PI / 2 + (k * TAU) / 3 + b, c = Math.cos(a), s = Math.sin(a), o = (k * this.RIB + i) * 6;
-        pos[o] = x + c * (0.985 - w); pos[o + 1] = y + s * (0.985 - w); pos[o + 2] = zz;
-        pos[o + 3] = x + c * (0.985 + w); pos[o + 4] = y + s * (0.985 + w); pos[o + 5] = zz;
+      // a trail whose point moves (beating wings, rings) keeps the shape it had when it was laid
+      const tips = i && f.speed > 1 ? skin.trail.at(t - (i / (this.RIB - 1)) * len / f.speed) : now;
+      const zz = want - f.cameraZ - 1.15, w = skin.trail.width * (1 - i / this.RIB);
+      const cb = Math.cos(b), sb = Math.sin(b);
+      for (let k = 0; k < this.RIBBONS; k++) {
+        const tip = tips[Math.min(k, tips.length - 1)], wide = k < tips.length ? w : 0;
+        const ox = tip[0] * cb - tip[1] * sb, oy = tip[0] * sb + tip[1] * cb;
+        const l = Math.hypot(ox, oy), dx = l > 0.05 ? ox / l : 1, dy = l > 0.05 ? oy / l : 0;
+        const o = (k * this.RIB + i) * 6;
+        pos[o] = x + ox - dx * wide; pos[o + 1] = y + oy - dy * wide; pos[o + 2] = zz;
+        pos[o + 3] = x + ox + dx * wide; pos[o + 4] = y + oy + dy * wide; pos[o + 5] = zz;
       }
     }
     this.ribbon.geometry.getAttribute('position').needsUpdate = true;
