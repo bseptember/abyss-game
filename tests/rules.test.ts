@@ -31,9 +31,9 @@ function* deal(special: R.Kind, seed: number, gates: number) {
 }
 
 /** A point of the gate that lets the craft through, the one needing least movement. */
-function way(g: R.Gate, x: number, y: number) {
+function way(g: R.Gate, x: number, y: number, from = 0, to = 7.5) {
   let best: { x: number; y: number; d: number } | null = null;
-  for (let r = 2.5; r <= 6; r += 0.5) for (let k = 0; k < 72; k++) {
+  for (let r = from; r <= to; r += 0.5) for (let k = 0; k < (r ? 72 : 1); k++) {
     const a = (k / 72) * R.TAU, px = Math.cos(a) * r, py = Math.sin(a) * r, c = R.passCloseness(g, px, py);
     if (c < 0 || c > 0.55) continue;
     const d = Math.hypot(px - x, py - y);
@@ -61,7 +61,10 @@ for (const [name, special] of SPECIAL) {
       const gates = [...deal(special, seed * 7919, 200)];
       const p = { x: 0, y: 0 };
       let speed = R.SPEED_INIT, cam = 0, i = 0, tx = 0, ty = 0, since = 0, aimFor = -1;
+      // The new levels are flown plainly: aim at the opening and wait. The Shaft keeps
+      // its own old gap dealing, so its flyer steers like a player: it flicks past.
       const dt = 1 / 60, react = 0.08;
+      let gx = 0, gy = 0;
       while (cam < 6000) {
         speed = Math.min(speed + R.SPEED_ACCEL * dt, R.SPEED_MAX);
         const prev = cam;
@@ -69,9 +72,11 @@ for (const [name, special] of SPECIAL) {
         since += dt;
         if (aimFor !== i && since >= react) {
           const g = gates[i];
-          const s = special === R.CLASSIC ? way(g, p.x, p.y)! : { x: g.sx, y: g.sy };
-          tx = s.x; ty = s.y; aimFor = i;
+          const s = special === R.CLASSIC ? way(g, p.x, p.y, 3, 5)! : { x: g.sx, y: g.sy };
+          gx = s.x; gy = s.y; aimFor = i;
         }
+        const flick = special === R.CLASSIC ? 1.5 : 0;
+        tx = gx + (gx - p.x) * flick; ty = gy + (gy - p.y) * flick;
         R.follow(p, tx, ty, dt);
         const g = gates[i];
         if (prev + R.PLAYER_AHEAD < g.z && cam + R.PLAYER_AHEAD >= g.z) {
