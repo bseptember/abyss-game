@@ -280,6 +280,9 @@ export const BAKE_VERT = /* glsl */ `
 `;
 export const BAKE_FRAG = /* glsl */ `
   varying vec2 vUv;
+  #ifndef STYLE
+  #define STYLE 0
+  #endif
   float h1(vec2 p, vec2 per) { p = mod(p, per); p = fract(p * vec2(0.1031, 0.1030) + 0.17); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.3); }
   vec2 h2(vec2 p, vec2 per) { return vec2(h1(p, per), h1(p + 17.0, per + 0.0)); }
   float noise(vec2 p, vec2 per) {
@@ -389,7 +392,7 @@ export const BAKE_FRAG = /* glsl */ `
   }
   void main() {
     float e = 1.0 / 420.0;
-#ifdef STYLE
+#if STYLE > 0
     vec2 s = styled(vUv);
     float h = s.x;
     float dx = styled(vUv + vec2(e, 0.0)).x - h, dy = styled(vUv + vec2(0.0, e)).x - h;
