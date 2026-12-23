@@ -432,6 +432,7 @@ export class World {
       this.ship.add(mesh);
     }
     this.ribbonStrength.value = shape.trail.strength;
+    this.ribbon.geometry.setDrawRange(0, shape.trail.at(0).length * (this.RIB - 1) * 6);
     this.history.length = 0;
   }
 

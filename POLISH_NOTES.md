@@ -4,6 +4,15 @@ Running log of premium-feel polish passes. North star: *would a stranger feel th
 
 ---
 
+## Levels and craft (23 Dec 2026)
+
+- `src/rules.ts` gates, obstacles and hit tests (no drawing), `src/progress.ts` unlocks and saving, `src/themes.ts` how each level looks and sounds, `src/obstacles.ts` the four new shapes, `src/skins.ts` the craft.
+- The Shaft plays by the same numbers and deals its gaps the same way. It costs the same draw calls.
+- Every obstacle moves only while far off and is still for the last 0.35 s, so what is seen on arrival is what is tested.
+- A new obstacle kind needs: a hit test and a placing rule in `rules.ts`, a shape in `obstacles.ts`, and it must pass `npm test`.
+
+---
+
 ## Pass 3 (17 Dec 2026): the shaft
 
 The look was redrawn from scratch. The rules, scoring, speeds, gaps and saved scores were not touched.

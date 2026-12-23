@@ -19,6 +19,14 @@ ABYSS is a fast, procedural tunnel-runner built with Three.js and Vite.
 - Escape: Pause and resume
 - TV remote: arrows steer and move between buttons, Enter presses, Back goes up one screen
 
+## Levels and craft
+
+- Five levels, each with its own rock, light, sound and obstacle: The Shaft (bulkheads), Glow Caves (iris doors), The Brassworks (turbines), Blue Glacier (sliding jaws), The Reactor (ring doors)
+- A level opens by reaching a depth in the one before (500, 600, 700, 800 m)
+- Seven craft, opened by depth, gates and near misses
+- Progress is saved on the device (`abyss-progress`); the old best and Top 10 keys still belong to The Shaft
+- `npm test` proves the unlock rules and that every level can be flown
+
 ## Gameplay
 
 - The hot, barred side of a bulkhead is closed

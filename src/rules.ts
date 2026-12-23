@@ -134,7 +134,7 @@ export function placeGate(g: Gate, path: Path, kind: Kind, p: Placing, rand: () 
     const a = rand() * TAU;
     path.x = Math.cos(a) * 4.5;
     path.y = Math.sin(a) * 4.5;
-  } else nextSafe(path, kind, p.speed, rand);
+  } else nextSafe(path, kind, g.v, rand);                       // the speed it will be flown at
   g.sx = path.x;
   g.sy = path.y;
   const r = Math.hypot(path.x, path.y), bearing = Math.atan2(path.y, path.x);
