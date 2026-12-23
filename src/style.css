@@ -879,3 +879,30 @@ html, body {
 @media (max-height: 360px) and (min-aspect-ratio: 1/1) {
   #start-screen .subtitle { display: none; }
 }
+
+/* a small phone held sideways with the address bar showing (about 690 x 220) */
+@media (max-height: 260px) and (min-aspect-ratio: 1/1) {
+  :root {
+    --pad-t: calc(8px + env(safe-area-inset-top, 0px));
+    --pad-b: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .how-gate { display: none; }
+  .how-to-play { font-size: 0.8rem; }
+  #start-btn { min-height: 46px; padding-top: 0.4rem; padding-bottom: 0.4rem; }
+  .pick-btn { min-height: 44px; }
+
+  .level-card { min-height: 52px; }
+  .skin-list { gap: 4px; }
+  .skin-card { min-height: 44px; padding-top: 0; padding-bottom: 0; }
+  #skin-about { margin: 0.2rem 0 0; font-size: 0.85rem; }
+  .pick-go { min-height: 44px; margin-top: 0.2rem; }
+
+  #game-over .word { font-size: 1.3rem; }
+  #final-score { font-size: 2.8rem; margin-top: 0; }
+  #score-unit { margin-top: 0; font-size: 0.8rem; }
+  #new-record { margin-top: 0.1rem; font-size: 0.75rem; }
+  .run-stats { margin-top: 0.1rem; }
+  .stat-value { font-size: 1rem; }
+  #retry-btn, #home-btn { min-height: 44px; padding-top: 0.3rem; padding-bottom: 0.3rem; }
+}
