@@ -850,11 +850,12 @@ class AbyssGame {
     this.go('paused');
   }
 
-  private unpause() {
+  /** `byBack`: Back closed the pause sheet, so no history may be written (Chrome would skip it). */
+  private unpause(byBack = false) {
     if (this.screen !== 'paused') return;
     this.audio.resume();
     this.audio.hush(false);
-    this.holdHistory();
+    if (!byBack) this.holdHistory();
     this.lastTime = performance.now();
     this.go('playing');
   }
@@ -913,16 +914,23 @@ class AbyssGame {
   }
 
   // ─── Back button (phone, browser, TV) ─
-  // While a run is open two history steps sit on top of the title, so Back first
-  // pauses, then returns to the title, and only from the title leaves the game.
+  // While a run is open two history steps sit on top of the title. Back pauses,
+  // Back again closes the pause sheet: Back never throws a run away or leaves the
+  // game in the middle of one (the sheet's Title screen button does that).
 
   private leaving = false;
+  private restoring = false;
 
   private setupHistory() {
     try { history.replaceState({ abyss: 0 }, ''); } catch { /* ok */ }
     window.addEventListener('popstate', () => {
       if (this.leaving) { this.leaving = false; return; }
+      if (this.restoring) { this.restoring = false; return; }
+      const inRun = this.screen === 'playing' || this.screen === 'paused';
       this.back();
+      // The last step is spent and the run goes on: step forward onto the one
+      // just left. Nothing new is written, so the next Back stays in the game.
+      if (inRun && this.historyLevel() === 0) { this.restoring = true; history.forward(); }
     });
   }
 
@@ -941,6 +949,7 @@ class AbyssGame {
   private back(): boolean {
     if (this.screen === 'title') return false;
     if (this.screen === 'playing') this.pause();
+    else if (this.screen === 'paused') this.unpause(true);
     else if (this.screen === 'levels' || this.screen === 'skins') this.closePicker();
     else this.home();
     return true;
