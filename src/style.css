@@ -31,7 +31,7 @@
   --plain: 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', sans-serif;
 }
 
-html { font-size: 16px; }
+html { font-size: 100%; }               /* follows the text size set in the browser */
 
 html, body {
   width: 100%;
@@ -111,6 +111,7 @@ html, body {
   font-family: var(--stencil);
   font-weight: 400;
   font-size: 2.6rem;
+  font-size: min(2.6rem, 20vw);          /* large text: a long word may not leave the screen */
   line-height: 1;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -122,6 +123,7 @@ html, body {
   display: block;
   min-height: 48px;
   padding: 0.7rem 1.5rem;
+  padding: 0.7rem min(1.5rem, 8vw);
   border: 2px solid transparent;
   border-radius: 2px;
   font-family: var(--stencil);
@@ -138,6 +140,7 @@ html, body {
 .btn-main {
   min-height: 60px;
   padding: 0.9rem 2.2rem;
+  padding: 0.9rem min(2.2rem, 12vw);
   font-size: 1.45rem;
   color: #061013;
   background: var(--plate);
@@ -247,7 +250,6 @@ html, body {
 #start-screen {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   align-items: center;
   padding-bottom: calc(var(--pad-b) + 8px);
   text-align: center;
@@ -265,8 +267,10 @@ html, body {
 }
 
 .start-foot {
+  flex-shrink: 0;
   width: 100%;
   max-width: 33rem;
+  margin-top: auto;                      /* sits low, but never above where scrolling can reach */
 }
 
 .subtitle {
@@ -308,6 +312,7 @@ html, body {
 
 .menu-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
 }
@@ -315,6 +320,7 @@ html, body {
 .menu-actions > * + * { margin-left: 1rem; }
 
 .start-best {
+  white-space: nowrap;
   font-family: var(--stencil);
   font-size: 1.05rem;
   letter-spacing: 0.05em;
@@ -335,9 +341,6 @@ html, body {
   line-height: 1.3;
   letter-spacing: 0;
   text-transform: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   opacity: 0.8;
 }
 
@@ -372,6 +375,7 @@ html, body {
   overflow-y: auto;
   touch-action: pan-y;
   padding: 6px;
+  scroll-padding: 6px;                   /* room for the focus ring */
 }
 
 .level-card,
@@ -402,7 +406,7 @@ html, body {
 .skin-card.on { border-color: var(--plate); background: rgba(40, 62, 66, 0.88); }
 
 .card-text { min-width: 0; }
-.card-name { display: block; font-family: var(--stencil); font-size: 1.1rem; line-height: 1.2; letter-spacing: 0.05em; text-transform: uppercase; }
+.card-name { display: block; font-family: var(--stencil); font-size: 1.1rem; font-size: min(1.1rem, 9vw); line-height: 1.2; letter-spacing: 0.05em; text-transform: uppercase; }
 .card-blurb { display: block; font-size: 0.85rem; line-height: 1.35; color: var(--dim); }
 .card-state { display: block; font-size: 0.82rem; line-height: 1.35; color: #fff; }
 .locked .card-state { color: var(--dim); }
@@ -429,8 +433,10 @@ html, body {
 .locked .level-icon { opacity: 0.5; }
 
 .skin-list { display: flex; flex-wrap: wrap; justify-content: center; padding: 4px; }
+#skin-screen .pick-body { flex-shrink: 0; min-height: auto; }
 .skin-card {
   width: calc(25% - 8px);
+  min-width: 3.75rem;
   min-height: 56px;
   margin: 4px;
   padding: 0.35rem 0.2rem;
@@ -491,6 +497,7 @@ html, body {
   contain: layout;
   will-change: transform;
   font-size: 3.6rem;
+  font-size: min(3.6rem, 22vw);
   line-height: 0.9;
   transform-origin: 0 50%;
   transition: transform 0.16s var(--ease);
@@ -499,11 +506,12 @@ html, body {
 #score.score-pulse { transform: scale(1.14); }
 
 /* Fixed boxes of their own: a changing number must not make the phone lay out the whole page. */
-#hud-right { width: 9rem; text-align: right; contain: layout paint; }
+#hud-right { width: 9rem; max-width: 50%; text-align: right; contain: layout paint; }
 
 #depth {
   font-family: var(--stencil);
   font-size: 1.35rem;
+  font-size: min(1.35rem, 9vw);
   line-height: 1;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -539,6 +547,7 @@ html, body {
 #tutorial p {
   font-family: var(--stencil);
   font-size: 1.6rem;
+  font-size: min(1.6rem, 10vw);
   line-height: 1.1;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -548,6 +557,7 @@ html, body {
   margin-top: 0.5rem;
   font-family: var(--plain);
   font-size: 1.05rem;
+  font-size: min(1.05rem, 7.5vw);
   line-height: 1.4;
   letter-spacing: 0;
   text-transform: none;
@@ -561,6 +571,7 @@ html, body {
   text-align: center;
   font-family: var(--stencil);
   font-size: 2.6rem;
+  font-size: min(2.6rem, 16vw);
   line-height: 1;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -582,16 +593,17 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   background: rgba(3, 6, 8, 0.78);
 }
 
 #pause-screen .word {
   font-size: 3.4rem;
+  font-size: min(3.4rem, 27vw);
+  margin-top: auto;                      /* in the middle, but never above where scrolling can reach */
   margin-bottom: 2rem;
 }
 
-.stack { width: 100%; max-width: 20rem; }
+.stack { width: 100%; max-width: 20rem; margin-bottom: auto; }
 .stack .btn { width: 100%; }
 .stack .btn + .btn { margin-top: 0.9rem; }
 
@@ -609,6 +621,7 @@ html, body {
   margin-top: 0.5rem;
   font-family: var(--stencil);
   font-size: 8.2rem;
+  font-size: min(8.2rem, 40vw);
   line-height: 0.84;
   transform-origin: 0 100%;
 }
@@ -636,10 +649,12 @@ html, body {
 
 .run-stats {
   display: flex;
+  flex-wrap: wrap;
   margin-top: 1rem;
 }
 
-.stat-cell + .stat-cell { margin-left: 1.75rem; }
+.stat-cell { margin-right: 1.75rem; white-space: nowrap; }
+.stat-cell:last-child { margin-right: 0; }
 
 .stat-value {
   display: block;
@@ -673,7 +688,7 @@ html, body {
 
 #leaderboard {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 4.6rem;                    /* its title and the first run, or the page scrolls */
   margin: 1.25rem 0 1rem;
   display: flex;
   flex-direction: column;
@@ -735,10 +750,12 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   text-align: center;
   background: var(--ink);
 }
+
+#no-3d .word { margin-top: auto; }
+#no-3d .hub-link { flex-shrink: 0; margin-bottom: auto; }
 
 #no-3d p { max-width: 30rem; margin: 1.2rem 0; }
 
@@ -778,7 +795,7 @@ html, body {
 
 /* Sofa and desk: bigger type, and everything clear of the edge a TV may crop. */
 @media (min-width: 1000px) and (min-height: 560px) {
-  html { font-size: calc(9.5px + 1.05vh); }
+  html { font-size: calc(59.375% + 1.05vh); }   /* 9.5px + 1.05vh at the usual text size */
 
   :root {
     --pad-t: 6vh;
@@ -788,9 +805,10 @@ html, body {
   }
 
   #score { font-size: 5rem; }
+  #milestone { font-size: 2.6rem; font-size: min(2.6rem, 5vw); }
   #depth { font-size: 1.9rem; }
   #speed-bar { width: 130px; height: 5px; }
-  #final-score { font-size: 11.5rem; }
+  #final-score { font-size: 11.5rem; font-size: min(11.5rem, 24vw); }
   #game-over .word { font-size: 3.4rem; }
   #pause-screen .word { font-size: 5rem; }
   .icon-btn { width: 60px; height: 60px; }
@@ -825,7 +843,9 @@ html, body {
 
   .picker { background: linear-gradient(to right, rgba(3, 6, 8, 0.30) 0%, rgba(3, 6, 8, 0.10) 36%, rgba(3, 6, 8, 0.90) 48%, rgba(3, 6, 8, 0.95) 100%); }
   .pick-head { position: absolute; top: var(--pad-t); left: var(--pad-l); }
-  .pick-body { max-width: 27rem; margin: 0 0 0 auto; justify-content: center; height: 100%; }
+  .pick-head .word { font-size: min(2rem, 6vw); }
+  .pick-body { max-width: 27rem; max-width: min(27rem, calc(100% - 80px - 18vw)); margin: 0 0 0 auto; justify-content: center; height: 100%; }   /* clear of the heading */
+  #skin-screen .pick-body { height: auto; }
   .level-list { max-height: none; flex: 1 1 auto; }
   .level-card { min-height: 64px; padding: 0.3rem 0.6rem; }
   .card-blurb { display: none; }
@@ -834,14 +854,17 @@ html, body {
   #unlocked { position: fixed; top: var(--pad-t); left: 34%; width: 32%; text-align: center; }
   .unlock { font-size: 0.8rem; padding: 0.1rem 0.4rem; margin-bottom: 0.2rem; }
 
-  #score { font-size: 3rem; }
-  #tutorial { bottom: 8%; }
-  #milestone { top: 9%; font-size: 2rem; }
+  #score { font-size: 3rem; font-size: min(3rem, 9vw); }
+  #depth { font-size: min(1.35rem, 4.4vw); }
+  #tutorial { bottom: 8%; padding: 0 92px; }        /* between the two corner buttons */
+  #tutorial p { font-size: min(1.6rem, 6vw); }
+  #tutorial .tutorial-sub { font-size: min(1.05rem, 4.2vw); }
+  #milestone { top: 9%; font-size: 2rem; font-size: min(2rem, 5.7vw); }
 
   #pause-screen .word { font-size: 2.2rem; margin-bottom: 1rem; }
-  .stack { max-width: 36rem; display: flex; justify-content: center; }
-  .stack .btn { width: auto; }
-  .stack .btn + .btn { margin: 0 0 0 0.8rem; }
+  .stack { max-width: 36rem; display: flex; flex-wrap: wrap; justify-content: center; }
+  .stack .btn,
+  .stack .btn + .btn { width: auto; margin: 0 0.4rem 0.4rem; }
 
   #game-over .word { font-size: 1.7rem; }
   #final-score { font-size: 5.6rem; margin-top: 0.3rem; }
@@ -858,8 +881,93 @@ html, body {
 /* Small phones */
 @media (max-height: 640px) and (max-aspect-ratio: 1/1) {
   .how-gate { display: none; }
-  #final-score { font-size: 6rem; }
+  #final-score { font-size: 6rem; font-size: min(6rem, 40vw); }
   .card-blurb { display: none; }
+}
+
+/* The smallest phones: sound, best and the way home stay on one line. */
+@media (max-width: 340px) {
+  .menu-actions .btn { padding-left: 0.9rem; padding-right: 0.9rem; font-size: 0.95rem; white-space: nowrap; }
+  .menu-actions .hub-link { padding: 0 0.4rem; }
+  .menu-actions > * + * { margin-left: 0.6rem; }
+  .start-best { font-size: 0.95rem; }
+}
+
+/* Short phones held sideways: two rows at the foot of the title, or the words land on its letters. */
+@media (max-height: 520px) and (max-width: 680px) and (min-aspect-ratio: 1/1) {
+  .how-gate { display: none; }
+  .how-to-play { flex: 1 1 14rem; }
+  #start-btn { flex: none; }
+  .pick-row { width: 15rem; margin-right: 0.5rem; }
+  .menu-actions .btn { padding-left: 0.9rem; padding-right: 0.9rem; font-size: 0.95rem; white-space: nowrap; }
+  .menu-actions .hub-link { padding: 0 0.4rem; }
+  .menu-actions > * + * { margin-left: 0.6rem; }
+  .start-best { font-size: 0.95rem; }
+}
+
+/* Short phones held sideways: the row of buttons stays clear of the Top 10. */
+@media (max-height: 520px) and (max-width: 700px) and (min-aspect-ratio: 1/1) {
+  #retry-btn { margin-right: 0.5rem; padding-left: 1rem; padding-right: 1rem; }
+  #home-btn { padding-left: 0.8rem; padding-right: 0.8rem; }
+  .over-actions .hub-link { padding: 0 0.4rem; }
+}
+
+/* ─── When it does not fit ────────────
+   Large text or a very small screen: main.ts marks the panel .long and it becomes
+   a page that scrolls. A panel that fits is not touched by anything here. */
+
+.panel.long {
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  scroll-padding: 12px;
+}
+
+.long .fs-btn { display: none; }         /* it would lie on the words; it is there in play */
+.paused.long #hud-top { visibility: hidden; }
+#start-screen.long { background: rgba(3, 6, 8, 0.84); }
+#pause-screen.long { background: rgba(3, 6, 8, 0.92); }
+
+#start-screen.long .pick-row { flex-wrap: wrap; margin-top: 0; }
+#start-screen.long .pick-btn { flex: 1 1 8.2rem; margin: 0.6rem 0.3rem 0; }
+#start-screen.long .how-to-play { flex: 1 1 24rem; }
+
+.picker.long .pick-body { flex-shrink: 0; height: auto; min-height: auto; }
+.long .level-list { flex: none; max-height: none; overflow: visible; }
+
+/* Play, or Fly this, is always in sight, if the screen is not too low for it. */
+@media (min-height: 300px) {
+  .picker.long { scroll-padding-bottom: 5.5rem; }
+  .picker.long .pick-go { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 40px 0 12px #05090b; }   /* nothing peeps out below it */
+  .picker.long .pick-go[aria-disabled="true"] { background: #1c2426; }
+}
+
+#game-over.long { display: block; padding-bottom: 0; background: rgba(3, 6, 8, 0.90); }
+#game-over.long .over-main,
+#game-over.long #leaderboard { position: static; width: auto; max-width: none; }
+#game-over.long #leaderboard { margin: 1.25rem 0 1rem; }
+#game-over.long #leaderboard-list { overflow: visible; }
+#game-over.long #leaderboard-list li { font-size: min(1.05rem, 7.5vw); }
+#game-over.long .lb-rank { width: 2.2em; }
+#game-over.long #unlocked { position: static; width: auto; text-align: left; }
+#game-over.long .over-actions {          /* playing again is always in sight */
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 0.6rem 0 var(--pad-b);
+  background: #05090b;
+  box-shadow: 0 40px 0 #05090b;          /* nothing peeps out below it */
+}
+#game-over.long .over-actions .btn { min-height: 48px; padding: 0.5rem 1rem; font-size: min(1.45rem, 7.5vw); }
+#game-over.long #home-btn { font-size: min(1.05rem, 5.5vw); }
+#game-over.long .hub-link { padding: 0 0.4rem; font-size: min(0.95rem, 5vw); }
+
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  #game-over.long .over-actions .btn { min-height: 44px; padding: 0.3rem 1rem; font-size: min(1.25rem, 3.6vw); white-space: nowrap; }
+  #game-over.long #home-btn { font-size: min(1.05rem, 3.6vw); }
+  #game-over.long .over-actions .hub-link { font-size: min(0.95rem, 3.2vw); }
 }
 
 /* ─── Reduced motion ────────────────── */
