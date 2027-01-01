@@ -633,10 +633,13 @@ class AbyssGame {
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.setClearColor(0x030608);
+    // Asking a shader for its errors waits until it is built; test builds still ask.
+    this.renderer.debug.checkShaderErrors = import.meta.env.MODE !== 'production';
+    this.sizeCanvas();                           // before anything is drawn: a later change would wait for it
     this.world = new World(this.renderer, LOW_POWER, GATE_POOL);
 
     if (!LOW_POWER) this.buildPost();
-    this.onResize();
+    this.sizeView();
 
     for (let i = 0; i < GATE_POOL; i++) this.gates.push(R.newGate());
     for (let i = 0; i < 6; i++) this.titleGates.push(R.newGate());
@@ -666,9 +669,21 @@ class AbyssGame {
     if (fonts) fonts.load('40px "Abyss Stencil"').then(() => { if (this.screen === 'playing') this.placeMark(); }).catch(() => { /* ok */ });
 
     this.go('title');
+    this.answerEarlyPress();
     this.lastTime = performance.now();
     this.loop();
     return true;
+  }
+
+  /** The title's buttons are on screen before this script is: index.html keeps the last one pressed until now. */
+  private answerEarlyPress() {
+    const take = (window as unknown as { abyssEarly?: () => string }).abyssEarly, id = take ? take() : '';
+    if (!id || document.hidden) return;
+    $(id).click();
+    // Some phones only let sound begin inside a press, so the next one wakes it if it is still asleep.
+    const on = ['touchend', 'click', 'keydown'];
+    const wake = () => { on.forEach((t) => window.removeEventListener(t, wake, true)); this.audio.wake(); };
+    on.forEach((t) => window.addEventListener(t, wake, true));
   }
 
   private buildPost() {
@@ -1352,16 +1367,23 @@ class AbyssGame {
 
   // ─── Size and speed ──────────────────
 
-  private onResize() {
-    const cam = this.world.camera, pr = Math.min(devicePixelRatio || 1, this.dprCap);
+  private pixelRatio() { return Math.min(devicePixelRatio || 1, this.dprCap); }
+
+  private sizeCanvas() { this.renderer.setDrawingBufferSize(innerWidth, innerHeight, this.pixelRatio()); }
+
+  private sizeView() {
+    const cam = this.world.camera;
     cam.aspect = innerWidth / Math.max(1, innerHeight);
     cam.updateProjectionMatrix();
-    this.renderer.setPixelRatio(pr);
-    this.renderer.setSize(innerWidth, innerHeight, false);
     if (this.composer) {
-      this.composer.setPixelRatio(pr);
+      this.composer.setPixelRatio(this.pixelRatio());
       this.composer.setSize(innerWidth, innerHeight);
     }
+  }
+
+  private onResize() {
+    this.sizeCanvas();
+    this.sizeView();
     if (this.screen === 'paused') this.renderStill();
   }
 

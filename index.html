@@ -18,6 +18,18 @@
   <meta name="twitter:title" content="ABYSS — Infinite Descent" />
   <meta name="twitter:description" content="Navigate the void. Survive the descent. One wrong move and you're shattered." />
   <meta name="twitter:image" content="https://abyss.imidlalo.co.za/og-image.jpg?v=1224" />
+  <script>
+    // The title is on screen before the game is. Keep the last of its doors pressed meanwhile; main.ts opens it.
+    (function () {
+      var id = '';
+      function hear(e) {
+        var b = e.target && e.target.closest && e.target.closest('#start-btn, #levels-btn, #skins-btn');
+        if (b) id = b.id;
+      }
+      document.addEventListener('click', hear, true);
+      window.abyssEarly = function () { document.removeEventListener('click', hear, true); return id; };
+    })();
+  </script>
 </head>
 <body>
   <canvas id="game-canvas" aria-label="ABYSS game view"></canvas>
