@@ -12,6 +12,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { AudioEngine } from './audio';
 import { GradeShader } from './shaders';
 import { World, type Frame } from './world';
+import { titleLayout } from './title-layout';
 import { THEMES } from './themes';
 import * as R from './rules';
 import {
@@ -188,6 +189,7 @@ class UI {
   private skinScreen = $('skin-screen');
   private levelList = $('level-list');
   private skinList = $('skin-list');
+  private no3d = $('no-3d');
   private tutorialTimer = 0;
   private flashTimer = 0;
   private scorePulseTimer = 0;
@@ -205,6 +207,60 @@ class UI {
       $('controls-detail').textContent = 'Arrows on your remote steer. Back pauses.';
       $('tutorial-sub').textContent = 'Hold the arrows on your remote';
     }
+    window.addEventListener('resize', () => this.fit());
+    const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
+    if (fonts) fonts.ready.then(() => this.fit()).catch(() => { /* ok */ });
+  }
+
+  /** Large text or a very small screen: a panel whose pieces no longer fit becomes a page that scrolls. */
+  fit() {
+    let any = false;
+    document.body.classList.remove('long');
+    for (const p of [this.startScreen, this.levelScreen, this.skinScreen, this.pauseScreen, this.gameOver, this.no3d]) {
+      const at = p.scrollTop;
+      p.classList.remove('long');
+      if (p.classList.contains('hidden')) continue;
+      const long = p.scrollHeight > p.clientHeight + 1 || this.crowded(p);
+      p.classList.toggle('long', long);
+      p.scrollTop = at;
+      any = any || long;
+    }
+    document.body.classList.toggle('long', any);
+  }
+
+  /** Nothing sticks out, but do pieces lie on each other, or is the list too low for one card? */
+  private crowded(p: HTMLElement): boolean {
+    if (p === this.levelScreen) {
+      const tallest = Math.max(0, ...Array.from(this.levelList.children).map((c) => (c as HTMLElement).offsetHeight));
+      return this.levelList.clientHeight < tallest + 12;
+    }
+    const foot = this.startScreen.querySelector('.start-foot')!;
+    if (p === this.startScreen && foot.getBoundingClientRect().top < innerHeight * titleLayout(innerWidth / innerHeight).bottom) return true;   // on the 3D letters
+    const pick = p === this.gameOver ? '.over-main > *:not(.hidden):not(#unlocked), .unlock, #board-title, #leaderboard-list, .over-actions'
+      : p === this.pauseScreen ? '#pause-screen .word, #quit-btn, #score, #depth, #fs-btn'
+      : p === this.startScreen ? '.subtitle, #fs-btn' : '';
+    if (!pick) return false;
+    // what is in each piece, not the empty room beside it; the results stand under each other anyway
+    const own = p === this.gameOver ? '.over-main > *' : '#hud *';
+    const boxes = Array.from(document.querySelectorAll(pick)).map((e) => {
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      const { left, top, right, bottom } = (e.matches('button, .unlock, #leaderboard-list') ? e : r).getBoundingClientRect();
+      return { left, top, right, bottom, own: e.matches(own) };
+    });
+    return boxes.some((a, i) => boxes.some((b, j) => j > i && !(a.own && b.own)
+      && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1));
+  }
+
+  /** This browser cannot draw 3D: say so, with the one link ready for a remote's OK. */
+  showNo3d() {
+    setPanelVisible(this.startScreen, false);
+    setPanelVisible(this.no3d, true);
+    this.fit();
+    const keyMode = () => document.documentElement.classList.add('key-mode');
+    if (IS_TV) keyMode();
+    window.addEventListener('keydown', keyMode);
+    this.focusSoon(this.no3d.querySelector<HTMLElement>('a')!);
   }
 
   onPress(id: string, fn: () => void) {
@@ -228,6 +284,8 @@ class UI {
     document.body.classList.toggle('picking', name === 'levels' || name === 'skins');
     document.body.classList.toggle('playing', name === 'playing' || name === 'dying');
     document.body.classList.toggle('paused', name === 'paused');
+    this.fit();
+    for (const p of [this.startScreen, this.skinScreen, this.pauseScreen, this.gameOver]) p.scrollTop = 0;
     if (name === 'title') this.focusSoon(this.startBtn);
     if (name === 'levels') this.focusSoon($('level-play'));
     if (name === 'skins') this.focusSoon($('skin-use'));
@@ -242,7 +300,7 @@ class UI {
     const tryFocus = () => {
       attempts++;
       if (getComputedStyle(el).visibility !== 'hidden') {
-        try { el.focus({ preventScroll: true }); } catch { /* ok */ }
+        try { el.focus({ preventScroll: !el.closest('.long') }); } catch { /* ok */ }
         return;
       }
       if (attempts < 16) window.setTimeout(tryFocus, 40);
@@ -257,6 +315,9 @@ class UI {
     const items = Array.from(panel.querySelectorAll<HTMLElement>('button, a[href]')).filter((e) => e.offsetWidth > 0);
     const now = document.activeElement as HTMLElement | null;
     if (!now || items.indexOf(now) < 0) { items[0]?.focus(); return true; }
+    // the levels are one list: each press goes to the next card, also where the list is scrolled
+    const next = dy && now.parentElement === this.levelList ? (dy > 0 ? now.nextElementSibling : now.previousElementSibling) : null;
+    if (next) { (next as HTMLElement).focus(); return true; }
     const c = (e: HTMLElement) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width / 2, h: r.height / 2 }; };
     const a = c(now);
     let best: HTMLElement | null = null, bestD = Infinity;
@@ -270,8 +331,15 @@ class UI {
       const d = along + across * 2.5 + (dx ? Math.abs(b.y - a.y) : Math.abs(b.x - a.x)) * 0.2;
       if (d < bestD) { bestD = d; best = e; }
     }
-    if (best) best.focus();
-    return !!best;
+    if (best) { best.focus(); return true; }
+    // No button that way: scroll on, so a remote can also read what is out of sight.
+    for (const e of [panel, this.leaderboardList]) {
+      if (!dy || !panel.contains(e) || e.scrollHeight <= e.clientHeight + 1) continue;
+      const was = e.scrollTop;
+      e.scrollTop = was + dy * e.clientHeight * 0.5;
+      if (e.scrollTop !== was) return true;
+    }
+    return false;
   }
 
   mainAction(name: ScreenName): HTMLElement | null {
@@ -349,6 +417,7 @@ class UI {
     const use = $('skin-use');
     use.textContent = !open ? 'Locked' : look === p.skin ? 'Flying it' : 'Fly this';
     use.setAttribute('aria-disabled', open ? 'false' : 'true');
+    this.fit();
   }
 
   showTutorial() {
@@ -394,6 +463,7 @@ class UI {
     this.show('over');
     renderLeaderboard(this.leaderboardList, level, id);
     this.gameOver.classList.remove('landing');
+    this.fit();                             // now that the results are in
     void this.gameOver.offsetWidth;
     this.gameOver.classList.add('landing');
   }
@@ -907,6 +977,9 @@ class AbyssGame {
       }
       if (this.screen === 'playing') {
         this.keys.add(key.toLowerCase());
+        if (key === 'Tab') keyMode(true);
+        // OK does nothing in flight, unless someone went to the pause button with Tab
+        if ((key === ' ' || key === 'Enter') && !e.repeat && target && target.id === 'pause-btn') return;
         if (arrows[key] || key === ' ' || key === 'Enter') e.preventDefault();
         return;
       }
@@ -1373,7 +1446,7 @@ function setupFullscreenToggle() {
   const stop = (e: Event) => e.stopPropagation();
   btn.addEventListener('pointerdown', stop);
   btn.addEventListener('touchstart', stop, { passive: true });
-  btn.addEventListener('keydown', stop);
+  btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') stop(e); });
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     try {
@@ -1396,8 +1469,7 @@ const game = new AbyssGame(ui);
 if (game.init()) {
   setupFullscreenToggle();
 } else {
-  setPanelVisible($('start-screen'), false);
-  setPanelVisible($('no-3d'), true);
+  ui.showNo3d();
 }
 // Test builds only: lets a script steer. Never in what we publish.
 if (import.meta.env.MODE !== 'production') (window as unknown as { __abyss: AbyssGame }).__abyss = game;

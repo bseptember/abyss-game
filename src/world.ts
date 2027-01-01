@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as S from './shaders';
 import { CAP, LETTERS } from './title-shapes';
+import { titleLayout } from './title-layout';
 import { Mesh3, TAU, rnd } from './mesh';
 import { OBSTACLE_VERT, obstacleGeometry } from './obstacles';
 import { CLASSIC, PLAYER_AHEAD, poseOf, type Gate, type Kind } from './rules';
@@ -812,13 +813,8 @@ export class World {
   private updateLetters(f: Frame) {
     this.lettersGroup.visible = f.title > 0.001;
     if (!this.lettersGroup.visible) return;
-    const cam = this.camera, a = cam.aspect, th = Math.tan((cam.fov * Math.PI) / 360);
-    const portrait = a < 1, gap = 0.085;
-    let total = gap * 4;
-    for (const l of this.letters) total += l.w;
-    // Cap height as a share of half the screen height, limited by the width.
-    const cap = Math.min(portrait ? 0.62 : 0.68, ((portrait ? 1.80 : 1.56) * a) / total);
-    const top = portrait ? 0.52 : 0.47;
+    const cam = this.camera, th = Math.tan((cam.fov * Math.PI) / 360);
+    const { gap, total, cap, top } = titleLayout(cam.aspect);
     let x = -(total * cap) / 2;
     cam.updateMatrixWorld();
     const out = 1 - f.title;                                        // 0 in place, 1 past the camera
