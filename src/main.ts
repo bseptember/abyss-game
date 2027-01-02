@@ -16,7 +16,7 @@ import { titleLayout } from './title-layout';
 import { THEMES } from './themes';
 import * as R from './rules';
 import {
-  BEST_KEY, LEVELS, SKINS, boardKey, levelLock, levelUnlocked, loadProgress, recordRun, saveProgress,
+  BEST_KEY, LEVELS, SKINS, boardKey, goalLine, levelLock, levelUnlocked, loadProgress, recordRun, saveProgress,
   skinLock, skinUnlocked, type LevelId, type LevelInfo, type SkinId, type SkinInfo, type Progress,
 } from './progress';
 import './style.css';
@@ -347,8 +347,9 @@ class UI {
       : name === 'levels' ? $('level-play') : name === 'skins' ? $('skin-use') : null;
   }
 
-  /** The title's two doors say what is chosen now. */
+  /** The title says what to go for, and its two doors what is chosen now. */
   setChoices(p: Progress) {
+    $('goal').textContent = goalLine(p);
     $('level-now').textContent = levelName(p.level);
     $('skin-now').textContent = SKINS.find((s) => s.id === p.skin)!.name;
   }
@@ -420,10 +421,11 @@ class UI {
     this.fit();
   }
 
-  showTutorial() {
+  /** `stay`: someone who never passed a gate keeps the words until the first one is behind them. */
+  showTutorial(stay: boolean) {
     setPanelVisible(this.tutorialEl, true);
     clearTimeout(this.tutorialTimer);
-    this.tutorialTimer = window.setTimeout(() => this.hideTutorial(), 5200);
+    if (!stay) this.tutorialTimer = window.setTimeout(() => this.hideTutorial(), 5200);
   }
 
   hideTutorial() {
@@ -738,7 +740,7 @@ class AbyssGame {
       this.look = this.progress.skin;
       this.ui.renderSkins(this.progress, this.look, (id) => this.lookSkin(id));
     }
-    try { if (this.historyLevel() < 1) history.pushState({ abyss: 1 }, ''); } catch { /* ok */ }
+    this.holdHistory(1);
     this.go(name);
   }
 
@@ -750,7 +752,7 @@ class AbyssGame {
     this.ui.setChoices(this.progress);
     this.ui.setBest(this.bestScore);
     this.go('title');
-    this.releaseHistory();
+    this.settleHistory();
   }
 
   private lookLevel(id: LevelId) {
@@ -834,7 +836,7 @@ class AbyssGame {
     this.ui.updateDepth(0);
     this.ui.updateSpeed(0);
     this.go('playing');
-    this.ui.showTutorial();
+    this.ui.showTutorial(!this.progress.total.gates);
 
     this.frameEma = 1 / 60;
     this.adaptClock = -2;                     // ~3 s warm-up: uploads cause start-up stalls
@@ -873,7 +875,7 @@ class AbyssGame {
     this.ui.setBest(this.bestScore);
     this.ui.setChoices(this.progress);
     this.go('title');
-    this.releaseHistory();
+    this.settleHistory();
   }
 
   private die(gate: Gate) {
@@ -918,31 +920,46 @@ class AbyssGame {
   // Back again closes the pause sheet: Back never throws a run away or leaves the
   // game in the middle of one (the sheet's Title screen button does that).
 
-  private leaving = false;
-  private restoring = false;
+  private at = 0;                          // the history step we stand on, as far as we know
+  private away = false;                    // on our own way down to the title's step
+  private lookAgain = 0;
 
   private setupHistory() {
-    try { history.replaceState({ abyss: 0 }, ''); } catch { /* ok */ }
+    this.at = this.historyLevel();         // more than 0 after a reload in the middle of a run
+    if (!this.at) try { history.replaceState({ abyss: 0 }, ''); } catch { /* ok */ }
     window.addEventListener('popstate', () => {
-      if (this.leaving) { this.leaving = false; return; }
-      if (this.restoring) { this.restoring = false; return; }
-      const inRun = this.screen === 'playing' || this.screen === 'paused';
-      this.back();
-      // The last step is spent and the run goes on: step forward onto the one
-      // just left. Nothing new is written, so the next Back stays in the game.
-      if (inRun && this.historyLevel() === 0) { this.restoring = true; history.forward(); }
+      const was = this.at;
+      this.at = this.historyLevel();
+      if (this.away) {
+        this.away = false;
+        // a new run or a menu was opened while we were on our way
+        if (this.screen !== 'title') { this.holdHistory(this.screen === 'levels' || this.screen === 'skins' ? 1 : 2); return; }
+      } else if (this.at < was) this.back();
+      if (!this.away) this.settleHistory();
     });
+    this.settleHistory();
   }
 
   private historyLevel() { const s = history.state as { abyss?: number } | null; return (s && s.abyss) || 0; }
 
-  private holdHistory() {
-    try { for (let i = this.historyLevel() + 1; i <= 2; i++) history.pushState({ abyss: i }, ''); } catch { /* ok */ }
+  /** New steps, only ever after a touch or a key: Chrome's Back skips the others. */
+  private holdHistory(top = 2) {
+    if (this.away) return;                 // the steps are added on arrival
+    try { for (let i = this.historyLevel() + 1; i <= top; i++) { history.pushState({ abyss: i }, ''); this.at = i; } } catch { /* ok */ }
   }
 
-  private releaseHistory() {
+  /** The title stands on the lowest step, so one Back leaves. A run stands on the highest: a step
+      that Back has used is walked up again (nothing new is written), so quick presses stay in too.
+      A press can cancel our walk without a word, so look again a little later. */
+  private settleHistory(looks = 3) {
     const n = this.historyLevel();
-    if (n > 0) { this.leaving = true; history.go(-n); }
+    if (this.screen === 'title') {
+      if (n > 0 && !this.away) { this.at = 0; this.away = true; history.go(-n); }
+    } else if (this.screen !== 'levels' && this.screen !== 'skins' && n < 2) {
+      history.go(2 - n);
+      clearTimeout(this.lookAgain);
+      if (looks) this.lookAgain = window.setTimeout(() => this.settleHistory(looks - 1), 120);
+    }
   }
 
   /** One level up. Returns false on the title, where Back may leave the game. */
@@ -951,8 +968,8 @@ class AbyssGame {
     if (this.screen === 'playing') this.pause();
     else if (this.screen === 'paused') this.unpause(true);
     else if (this.screen === 'levels' || this.screen === 'skins') this.closePicker();
-    else this.home();
-    return true;
+    else if (this.screen === 'over') this.home();
+    return true;                           // as the craft breaks: nothing, the result is on its way
   }
 
   // ─── Input ───────────────────────────
@@ -1213,6 +1230,8 @@ class AbyssGame {
         this.ui.updateScore(this.score);
         this.ui.pulseScore();
         haptic(12);
+        // The first gate ever: say so, and the steering words have done their work.
+        if (this.score === 1 && !this.progress.total.gates) this.ui.showMilestone('First gate');
 
         // Surpassing your record mid-run: a distinct, one-time high point.
         if (!this.beatBestThisRun && this.bestScore > 0 && this.score > this.bestScore) {

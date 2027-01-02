@@ -1,6 +1,7 @@
 // Unlocking and saving.  npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as P from '../src/progress.ts';
 
 const store = (init: Record<string, string> = {}) => {
@@ -33,6 +34,20 @@ test('levels open in order, by depth reached in the one before', () => {
   P.recordRun(p, { level: 'brass', depth: 700, score: 19, near: 0 });
   P.recordRun(p, { level: 'glacier', depth: 800, score: 22, near: 0 });
   assert.ok(P.LEVELS.every((l) => P.levelUnlocked(p, l.id)));
+});
+
+test('the title names one goal: the next level, or else the best score', () => {
+  const p = P.blank(), html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.equal(P.goalLine(p), 'Reach 500 m to open Glow Caves.');
+  assert.ok(html.includes(`id="goal">${P.goalLine(p)}<`), 'the page says the same before the script is there');
+  P.recordRun(p, { level: 'shaft', depth: 500, score: 13, near: 0 });
+  assert.equal(P.goalLine(p), 'Beat your best: 13 gates.');
+  p.level = 'caves';
+  assert.equal(P.goalLine(p), 'Reach 600 m to open The Brassworks.');
+  p.level = 'reactor';
+  assert.equal(P.goalLine(p), 'Pass as many gates as you can.');
+  P.recordRun(p, { level: 'reactor', depth: 130, score: 1, near: 0 });
+  assert.equal(P.goalLine(p), 'Beat your best: 1 gate.');
 });
 
 test('each craft opens by its own count, once', () => {

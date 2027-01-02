@@ -92,6 +92,13 @@ export function levelLock(p: Progress, id: LevelId): string {
   return `Reach ${thousands(l.needs)} m in ${before.name} (best ${thousands(p.depth[before.id] || 0)} m)`;
 }
 
+/** The title's one line on what to go for, in the chosen level. */
+export function goalLine(p: Progress): string {
+  const next = LEVELS[LEVELS.findIndex((l) => l.id === p.level) + 1], best = p.score[p.level] || 0;
+  if (next && (p.depth[p.level] || 0) < next.needs) return `Reach ${thousands(next.needs)} m to open ${next.name}.`;
+  return best ? `Beat your best: ${best} ${best === 1 ? 'gate' : 'gates'}.` : 'Pass as many gates as you can.';
+}
+
 export function skinLock(p: Progress, id: SkinId): string {
   const s = SKINS.find((k) => k.id === id);
   if (!s || skinUnlocked(p, id)) return '';
